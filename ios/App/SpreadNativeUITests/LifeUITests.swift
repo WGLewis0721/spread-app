@@ -485,11 +485,32 @@ final class LifeUITests: XCTestCase {
         XCTAssertEqual(matchingCards.count, 1)
     }
 
-    private func launchEmptyFirstWeek(forceWelcome: Bool, failedSave: String? = nil) {
+    func testFirstWeekResumesAtHoursAfterAnAreaWasSaved() {
+        launchEmptyFirstWeek(forceWelcome: true)
+        app.buttons["life-first-week-action"].tap()
+        assertFirstWeekPrompt("What matters in your week?")
+        app.buttons["life-first-week-action"].tap()
+        let home = app.buttons["quick-life-home"]
+        waitUntilHittable(home)
+        home.tap()
+        let save = app.buttons["save-spreads"]
+        revealFirstWeekControl(save)
+        save.tap()
+        assertFirstWeekPrompt("Choose your weekly hours")
+        app.terminate()
+
+        // The simulator's isolated WebKit store is seeded with the saved area on relaunch.
+        let savedArea = #"{"currentWeek":"2026-11-16","hats":[{"id":"home","name":"Home","color":"#30B0C7","defaultHours":0,"category":"home"}],"weeks":{"2026-11-16":{"boxes":[{"hatId":"home","hours":0,"tasks":[]}],"allocations":[]}}}"#
+        launchEmptyFirstWeek(forceWelcome: false, savedArea: savedArea)
+        assertFirstWeekPrompt("Choose your weekly hours")
+        capture("first-week-resumed-after-area")
+    }
+
+    private func launchEmptyFirstWeek(forceWelcome: Bool, failedSave: String? = nil, savedArea: String? = nil) {
         app.launchArguments = ["-SpreadPauseReviewForAudit"]
         if forceWelcome { app.launchArguments += ["-SpreadResetFirstWeekGuide"] }
         if let failedSave { app.launchArguments += ["-SpreadFailSaveMarker", failedSave] }
-        app.launchEnvironment = ["SPREAD_RITUAL_AUDIT_FIXTURE":
+        app.launchEnvironment = ["SPREAD_RITUAL_AUDIT_FIXTURE": savedArea ??
             #"{"currentWeek":"2026-11-16","hats":[],"weeks":{"2026-11-16":{"boxes":[],"allocations":[]}}}"#]
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "life-root")
@@ -497,7 +518,7 @@ final class LifeUITests: XCTestCase {
         // A first launch opens the newest patch notes above the guide. Close them to reach the guide.
         let notes = app.buttons["whats-new-done"]
         if notes.waitForExistence(timeout: 6) { notes.tap() }
-        if forceWelcome {
+        if forceWelcome || savedArea != nil {
             let story = app.descendants(matching: .any).matching(identifier: "life-first-week-story").firstMatch
             XCTAssertTrue(story.waitForExistence(timeout: 30))
         } else {

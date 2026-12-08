@@ -10,6 +10,7 @@ extension PlannerSnapshot {
 enum LifeFirstWeekStep: Equatable {
     static let handledKey = "native.life.firstWeekHandled"
     static let pendingProfileKey = "native.life.firstWeekPendingProfile"
+    static let pendingWeekKey = "native.life.firstWeekPendingWeek"
     /// Launches that reached a loaded plan. It is stored on the device and removed with the app, so 0 means a
     /// new install or a reinstall.
     static let launchCountKey = "native.app.launchCount"

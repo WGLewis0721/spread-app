@@ -186,7 +186,8 @@ jobs:
                    testCapacityUsesRealStoreAndSurvivesRelaunch)
           elif [[ "$JOURNEYS" == first-week ]]; then
             tests=(testFreshLifeGuideCanBeSkippedAndReopenedFromMore
-                   testFirstWeekGuideBuildsARealPlan testFirstWeekFailedSaveLeavesDraftAndStepAvailable)
+                   testFirstWeekGuideBuildsARealPlan testFirstWeekFailedSaveLeavesDraftAndStepAvailable
+                   testFirstWeekResumesAtHoursAfterAnAreaWasSaved)
           else
             tests=(testLifeDeleteThroughDetailsRestoresExactAreaWithUndo
                    testLifeWeekToggleAndCalendarNavigatorAreReachable
