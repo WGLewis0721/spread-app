@@ -145,6 +145,7 @@ struct LifeWalletStack: View {
     private func card(_ role: Responsibility) -> some View {
         LifeWalletFace(role: role, snapshot: snapshot, day: day,
                        selected: selectedRole == role.id,
+                       keyboardReachable: !focusActive || selectedRole == role.id,
                        onSelect: { select(role.id) },
                        closedHeight: closedHeight,
                        focusedHeight: focusedHeight,
@@ -185,6 +186,7 @@ private struct LifeWalletFace: View {
     let snapshot: PlannerSnapshot
     let day: String?
     let selected: Bool
+    let keyboardReachable: Bool
     let onSelect: () -> Void
     let closedHeight: CGFloat
     let focusedHeight: CGFloat
@@ -252,6 +254,11 @@ private struct LifeWalletFace: View {
         cardSurface
             .modifier(EditorialTapTarget(enabled: editorialArt))
             .onTapGesture { onSelect() }
+            .focusable(keyboardReachable, interactions: .activate)
+            .onKeyPress(keys: [.space, .return], phases: .down) { _ in
+                onSelect()
+                return .handled
+            }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(spokenLabel))
             .accessibilityValue(selected ? "Focused" : "Closed")

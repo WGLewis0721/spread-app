@@ -57,6 +57,69 @@ final class LifeUITests: XCTestCase {
         add(attachment)
     }
 
+    func testAuditActiveLifeControls() throws {
+        startLife(ritualFixture: true)
+        let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'life-card-'")).firstMatch
+        waitUntilHittable(card)
+        XCTAssertGreaterThanOrEqual(card.frame.width, 44)
+        XCTAssertGreaterThanOrEqual(card.frame.height, 44)
+        XCTAssertTrue(card.label.contains("weekly budget"))
+        card.tap()
+
+        let tasks = app.buttons["life-tasks-button"]
+        waitUntilHittable(tasks)
+        XCTAssertGreaterThanOrEqual(tasks.frame.height, 44)
+        XCTAssertEqual(card.value as? String, "Focused")
+        capture("accessibility-focused-life-card")
+        try app.performAccessibilityAudit(for: [.hitRegion, .clippedText])
+
+        navigate("week")
+        let month = app.descendants(matching: .any)
+            .matching(identifier: "life-week-month-toggle").firstMatch
+        waitUntilHittable(month)
+        capture("accessibility-week")
+        try app.performAccessibilityAudit(for: [.hitRegion, .clippedText])
+        month.tap()
+        capture("accessibility-month")
+        try app.performAccessibilityAudit(for: [.hitRegion, .clippedText])
+    }
+
+    func testAuditWeeklyTimeAndTaskNotebook() throws {
+        startLife(ritualFixture: true)
+        navigate("hours")
+        capture("accessibility-weekly-time")
+        try app.performAccessibilityAudit(for: [.hitRegion, .clippedText])
+        let done = app.buttons["life-budget-done"]
+        waitUntilHittable(done)
+        done.tap()
+
+        let card = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'life-card-'")).firstMatch
+        waitUntilHittable(card)
+        card.tap()
+        let tasks = app.buttons["life-tasks-button"]
+        waitUntilHittable(tasks)
+        tasks.tap()
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "life-task-notebook")
+            .firstMatch.waitForExistence(timeout: 10))
+        capture("accessibility-task-notebook")
+        try app.performAccessibilityAudit(for: [.hitRegion, .clippedText])
+    }
+
+    func testAuditMoreAndFocusTimer() throws {
+        startLife(ritualFixture: true)
+        app.buttons["life-more"].tap()
+        XCTAssertTrue(app.navigationBars["More"].waitForExistence(timeout: 10))
+        capture("accessibility-more")
+        try app.performAccessibilityAudit(for: [.hitRegion, .clippedText])
+        let focus = app.buttons["more-focus-timer"]
+        revealFirstWeekControl(focus)
+        focus.tap()
+        XCTAssertTrue(app.navigationBars["Focus Timer"].waitForExistence(timeout: 10))
+        capture("accessibility-focus")
+        try app.performAccessibilityAudit(for: [.hitRegion, .clippedText])
+    }
+
     func testAuditPlannerScreens() {
         startLife()
         let week = app.buttons["life-nav-week"]
