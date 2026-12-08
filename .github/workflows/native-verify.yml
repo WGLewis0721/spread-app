@@ -232,6 +232,13 @@ jobs:
                   raise SystemExit("Missing required visual evidence: " + ", ".join(missing))
           PY
 
+      - name: Collect synthetic capture route diagnostics
+        if: ${{ always() && inputs.journeys == 'v2-capture-audit' && steps.launch.outcome == 'success' }}
+        run: |
+          xcrun simctl spawn '${{ steps.simulator.outputs.udid }}' log show --last 20m \
+            --predicate 'subsystem == "com.graymatter.spread.V2CaptureProbe"' --style compact \
+            > artifacts/screens/v2-capture-probe.log
+
       - name: Keep the logs and simulator screenshots
         if: ${{ always() }}
         uses: actions/upload-artifact@v4

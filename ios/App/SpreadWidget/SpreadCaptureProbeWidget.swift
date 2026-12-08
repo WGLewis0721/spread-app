@@ -52,8 +52,8 @@ struct SpreadCaptureProbeLiveActivity: Widget {
             } compactLeading: {
                 Image(systemName: "clock").accessibilityLabel("Capture probe")
             } compactTrailing: {
-                Image(systemName: context.state.actionRecorded ? "checkmark" : "circle")
-                    .accessibilityLabel(context.state.actionRecorded ? "Recorded" : "Ready")
+                Image(systemName: context.state == .recorded ? "checkmark" : "circle")
+                    .accessibilityLabel(context.state.label)
             } minimal: {
                 Image(systemName: "clock").accessibilityLabel("Capture probe")
             }
@@ -62,7 +62,7 @@ struct SpreadCaptureProbeLiveActivity: Widget {
 
     private func controls(_ context: ActivityViewContext<SpreadCaptureProbeActivity>) -> some View {
         HStack {
-            Text(context.state.actionRecorded ? "Test action recorded" : "Ready for test action")
+            Text(context.state.label)
             Spacer()
             Button(intent: SpreadActivityRouteProbeIntent(id: context.attributes.id)) {
                 Text("Test action").frame(minHeight: 44)

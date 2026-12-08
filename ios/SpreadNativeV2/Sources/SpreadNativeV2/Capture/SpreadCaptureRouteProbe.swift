@@ -2,12 +2,21 @@
 import ActivityKit
 import AppIntents
 import Foundation
+import os
 import WidgetKit
 
 /// Synthetic-only instrumentation. It neither reads profile data nor mutates the planner or V1 Focus.
 struct SpreadCaptureProbeActivity: ActivityAttributes {
-    struct ContentState: Codable, Hashable {
-        let actionRecorded: Bool
+    enum ContentState: String, Codable, Hashable {
+        case ready, recorded, storageUnavailable
+
+        var label: String {
+            switch self {
+            case .ready: return "Ready for test action"
+            case .recorded: return "Test action recorded"
+            case .storageUnavailable: return "Test storage unavailable"
+            }
+        }
     }
 
     let id: UUID
@@ -15,6 +24,7 @@ struct SpreadCaptureProbeActivity: ActivityAttributes {
 
 enum SpreadCaptureRouteProbe {
     static let widgetKind = "SpreadCaptureRouteProbe"
+    static let log = Logger(subsystem: "com.graymatter.spread.V2CaptureProbe", category: "entry")
 
     static func marker(for id: UUID?) throws -> URL {
         let group = "group.com.graymatter.spread"
@@ -45,6 +55,7 @@ struct SpreadWidgetRouteProbeIntent: AppIntent {
     static var isDiscoverable: Bool = false
 
     func perform() async throws -> some IntentResult {
+        SpreadCaptureRouteProbe.log.notice("Widget intent entered")
         try SpreadCaptureRouteProbe.write(nil)
         WidgetCenter.shared.reloadTimelines(ofKind: SpreadCaptureRouteProbe.widgetKind)
         return .result()
@@ -64,11 +75,23 @@ struct SpreadActivityRouteProbeIntent: LiveActivityIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
+        SpreadCaptureRouteProbe.log.notice("Live Activity intent entered")
         guard let activity = Activity<SpreadCaptureProbeActivity>.activities.first(where: {
             $0.attributes.id.uuidString == probeId && $0.activityState == .active
-        }) else { return .result() }
-        try SpreadCaptureRouteProbe.write(activity.attributes.id)
-        await activity.update(ActivityContent(state: .init(actionRecorded: true), staleDate: nil))
+        }) else {
+            SpreadCaptureRouteProbe.log.notice("No matching active synthetic activity")
+            return .result()
+        }
+        let outcome: SpreadCaptureProbeActivity.ContentState
+        do {
+            try SpreadCaptureRouteProbe.write(activity.attributes.id)
+            SpreadCaptureRouteProbe.log.notice("Synthetic activity marker recorded")
+            outcome = .recorded
+        } catch {
+            SpreadCaptureRouteProbe.log.error("Synthetic activity marker could not be written")
+            outcome = .storageUnavailable
+        }
+        await activity.update(ActivityContent(state: outcome, staleDate: nil))
         return .result()
     }
 }
@@ -86,17 +109,18 @@ public enum SpreadCaptureProbeLauncher {
                 await activity.end(nil, dismissalPolicy: .immediate)
             }
             guard ActivityAuthorizationInfo().areActivitiesEnabled else {
-                NSLog("Spread V2 capture probe: Live Activities disabled")
+                SpreadCaptureRouteProbe.log.notice("Live Activities disabled")
                 return
             }
             do {
                 _ = try Activity.request(
                     attributes: SpreadCaptureProbeActivity(id: UUID()),
-                    content: ActivityContent(state: .init(actionRecorded: false), staleDate: nil)
+                    content: ActivityContent(state: .ready, staleDate: nil)
                 )
+                SpreadCaptureRouteProbe.log.notice("Synthetic activity requested")
             } catch {
                 // Avoid logging anything beyond the synthetic probe's categorical outcome.
-                NSLog("Spread V2 capture probe: Live Activity request failed")
+                SpreadCaptureRouteProbe.log.error("Synthetic activity request failed")
             }
         }
     }

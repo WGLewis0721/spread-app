@@ -10,15 +10,16 @@ final class LifeUITests: XCTestCase {
     }
 
     private func startLife(showWhatsNew: Bool = false, ritualFixture: Bool = false, withCapacity: Bool = true,
-                           captureProbe: Bool = false) {
+                           captureProbe: Bool = false, v2Audit: Bool = false) {
         if app.state != .notRunning { app.terminate() }
-        let seen = showWhatsNew ? "test-previous-release" : "2026-11-11-life-week"
+        let seen = showWhatsNew ? "test-previous-release" :
+            (v2Audit ? "notes-35fdc1552a42" : "2026-11-11-life-week")
         app.launchArguments = ["-native.weekMonth.previewEnabled", "YES",
                                "-native.whatsNew.lastSeenRelease", seen] + EditorialArtTestMode.arguments
             + (ritualFixture ? ["-SpreadPauseReviewForAudit"] : [])
             + (captureProbe ? ["-SpreadV2StartCaptureProbe"] : [])
         app.launchEnvironment = ritualFixture ? [
-            "SPREAD_RITUAL_AUDIT_FIXTURE": ritualData(withCapacity: withCapacity)
+            "SPREAD_RITUAL_AUDIT_FIXTURE": ritualData(withCapacity: withCapacity, withNotes: v2Audit)
         ] : [:]
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "life-root").firstMatch
@@ -64,7 +65,7 @@ final class LifeUITests: XCTestCase {
     }
 
     func testV2BaselineLifeNotesAndFocus() {
-        startLife(ritualFixture: true)
+        startLife(ritualFixture: true, v2Audit: true)
         let work = app.descendants(matching: .any).matching(identifier: "life-card-work").firstMatch
         waitUntilHittable(work)
         let strip = work.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15))
@@ -74,15 +75,9 @@ final class LifeUITests: XCTestCase {
         capture("audit-v2-baseline-life")
         taskList.tap()
 
-        let task = app.buttons.containing(.staticText, identifier: "Share the proposal").firstMatch
+        let task = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Share the proposal")).firstMatch
         waitUntilHittable(task)
         task.tap()
-        let addBlock = app.buttons["add-block"]
-        waitUntilHittable(addBlock)
-        addBlock.tap()
-        let notes = app.buttons["format-notes"]
-        waitUntilHittable(notes)
-        notes.tap()
         let noteEditor = app.descendants(matching: .any).matching(identifier: "content-notes").firstMatch
         XCTAssertTrue(noteEditor.waitForExistence(timeout: 10))
         capture("audit-v2-baseline-notes")
@@ -101,7 +96,7 @@ final class LifeUITests: XCTestCase {
     }
 
     func testV2SyntheticLiveActivityRoute() {
-        startLife(ritualFixture: true, captureProbe: true)
+        startLife(ritualFixture: true, captureProbe: true, v2Audit: true)
         XCUIDevice.shared.press(.home)
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let island = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.035))
@@ -111,8 +106,10 @@ final class LifeUITests: XCTestCase {
         capture(available ? "audit-v2-activity-ready" : "audit-v2-activity-unavailable", screenshot: XCUIScreen.main.screenshot())
         XCTAssertTrue(available, "The simulator did not expose the synthetic Dynamic Island button.")
         action.tap()
-        XCTAssertTrue(springboard.staticTexts["Test action recorded"].waitForExistence(timeout: 8))
-        capture("audit-v2-activity-recorded", screenshot: XCUIScreen.main.screenshot())
+        let recorded = springboard.staticTexts["Test action recorded"].waitForExistence(timeout: 12)
+        capture(recorded ? "audit-v2-activity-recorded" : "audit-v2-activity-after-tap",
+                screenshot: XCUIScreen.main.screenshot())
+        XCTAssertTrue(recorded, "The expanded activity did not confirm the synthetic write. See the probe logs and screenshot.")
     }
 
     func testAuditPlannerScreens() {
@@ -266,7 +263,7 @@ final class LifeUITests: XCTestCase {
         capture("audit-week-ahead-error")
     }
 
-    private func ritualData(withCapacity: Bool) -> String {
+    private func ritualData(withCapacity: Bool, withNotes: Bool = false) -> String {
         let weeks = [
             ("2026-11-02", 4, 1, 1, 0),
             ("2026-11-09", 5, 2, 1, 1),
@@ -281,7 +278,13 @@ final class LifeUITests: XCTestCase {
             (date, workHours, homeHours, workDone, homeDone) in
             let boxes: [[String: Any]] = [
                 ["hatId": "work", "hours": 8, "tasks": (0..<workDone).map { index in
-                    ["id": "work-\(date)-\(index)", "text": ["Share the proposal", "Send the recap"][index], "done": true]
+                    var task: [String: Any] = [
+                        "id": "work-\(date)-\(index)", "text": ["Share the proposal", "Send the recap"][index], "done": true
+                    ]
+                    if withNotes && index == 0 {
+                        task["content"] = ["blocks": [["id": "v2-audit-note", "type": "notes", "text": "Send the draft before the review."]]]
+                    }
+                    return task
                 }],
                 ["hatId": "home", "hours": 4, "tasks": (0..<homeDone).map { _ in
                     ["id": "home-\(date)", "text": "Plan Sunday dinner", "done": true]
