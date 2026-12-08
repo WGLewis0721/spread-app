@@ -39,6 +39,7 @@ struct LifeRoot: View {
     let onNewRole: () -> Void
     let canOfferFirstWeek: Bool
     let firstWeekReplay: Int
+    @Binding var ritualWeekDay: String?
     @AccessibilityFocusState private var navigationFocused: Bool
     @AccessibilityFocusState private var openerFocused: Bool
     @State private var destination: LifeDestination = .life
@@ -64,8 +65,6 @@ struct LifeRoot: View {
     @State private var weekTick = 0
     @State private var historyVisible = false
     @State private var showFocusTimer = false
-    @State private var dailyRitual: SpreadDailyRitual?
-    @State private var ritualWeekDay: String?
     @State private var preferredFocusRoleId: String?
     @State private var checkedFirstWeekOffer = false
     @State private var firstWeekScope: FirstWeekScope?
@@ -219,17 +218,16 @@ struct LifeRoot: View {
             firstWeekStoryOpen = true
             navigate(.life)
         }
+        .onChange(of: ritualWeekDay) { _, day in
+            if day != nil { navigate(.week) }
+        }
         .task { await planner.refresh() }
         .task(id: planner.snapshot != nil) {
             if planner.snapshot != nil {
                 openTodayFromWidgetIfNeeded()
-                openDailyRitualIfNeeded()
                 openFocusFromActivityIfNeeded()
                 openLifeCardFromWidgetIfNeeded()
             }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("SpreadOpenDailyRitual"))) { _ in
-            openDailyRitualIfNeeded()
         }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("SpreadOpenToday"))) { _ in
             openTodayFromWidgetIfNeeded()
@@ -272,14 +270,6 @@ struct LifeRoot: View {
             if !open { openerFocused = true }
         }
         .onChange(of: weekTick) { _, _ in LifeFeedback.selection() }
-        .sheet(item: $dailyRitual) { ritual in
-            LifeDailyRitualSheet(planner: planner, ritual: ritual) { day in
-                dailyRitual = nil
-                ritualWeekDay = day
-                navigate(.week)
-            }
-            .preferredColorScheme(colorScheme)
-        }
         .sheet(isPresented: $showFocusTimer) {
             if let snapshot = planner.snapshot, let profileId = planner.state?.envelope.profileId {
                 SpreadFocusTimerSheet(timer: focusTimer, profileId: profileId,
@@ -1125,15 +1115,6 @@ struct LifeRoot: View {
         // A card that was deleted, or that belongs to another profile, simply opens Life.
         guard snapshot.roles.contains(where: { $0.id == id }) else { return }
         withAnimation(reduceMotion ? nil : SpreadTactile.walletFocus) { focusedRole = id }
-    }
-
-    private func openDailyRitualIfNeeded() {
-        let key = "native.notification.openRitual"
-        guard planner.snapshot != nil,
-              let identifier = UserDefaults.standard.string(forKey: key),
-              let ritual = SpreadDailyRitual(rawValue: identifier) else { return }
-        UserDefaults.standard.removeObject(forKey: key)
-        dailyRitual = ritual
     }
 
     private func openTodayFromWidgetIfNeeded() {

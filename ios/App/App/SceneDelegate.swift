@@ -7,6 +7,15 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
         guard let windowScene = scene as? UIWindowScene else { return }
 
+        #if DEBUG && targetEnvironment(simulator)
+        // Seed a pending notification tap before the native planner starts loading.
+        if ProcessInfo.processInfo.environment["SPREAD_RITUAL_AUDIT_FIXTURE"] != nil,
+           let id = ProcessInfo.processInfo.environment["SPREAD_AUDIT_DAILY_RITUAL"],
+           let ritual = SpreadDailyRitual(rawValue: id) {
+            Self.requestDailyRitual(ritual)
+        }
+        #endif
+
         window = UIWindow(windowScene: windowScene)
         // The obsolete debug fixture preview was removed; both Debug and Release launch the real native host.
         window?.rootViewController = SpreadContainerViewController()

@@ -15,6 +15,9 @@ public struct SpreadLiveRoot: View {
 
     @State private var appearance: SpreadAppearance = SpreadAppearancePreference.read()
     @State private var sheet: LiveSheet?
+    @State private var dailyRitual: SpreadDailyRitual?
+    @State private var ritualWeekDay: String?
+    @Environment(\.colorScheme) private var colorScheme
     @State private var firstWeekReplay = 0
     @State private var countedLaunch = false
     /// The launch What's New splash. It carries its own notes, so the sheet is built from exactly the notes that
@@ -57,10 +60,21 @@ public struct SpreadLiveRoot: View {
             onOpenTask: { sheet = .task($0, $1) },
             onNewRole: { sheet = .newRole },
             canOfferFirstWeek: canOfferFirstWeek,
-            firstWeekReplay: firstWeekReplay
+            firstWeekReplay: firstWeekReplay,
+            ritualWeekDay: $ritualWeekDay
         )
         .onChange(of: appearance) { _, value in SpreadAppearancePreference.write(value) }
-        .sheet(item: $sheet) { current in sheetContent(current) }
+        .sheet(item: $sheet, onDismiss: openDailyRitualIfPossible) { current in sheetContent(current) }
+        .sheet(item: $dailyRitual, onDismiss: openDailyRitualIfPossible) { ritual in
+            LifeDailyRitualSheet(planner: planner, ritual: ritual) { day in
+                ritualWeekDay = day
+                dailyRitual = nil
+            }
+            .preferredColorScheme(colorScheme)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("SpreadOpenDailyRitual"))) { _ in
+            openDailyRitualIfPossible()
+        }
         .alert("Spread", isPresented: errorShown) {
             errorActions
         } message: { Text(planner.error ?? "") }
@@ -128,7 +142,8 @@ public struct SpreadLiveRoot: View {
                              forKey: LifeFirstWeekStep.launchCountKey)
             }
             // Show only when the real planner is ready, not over its launch screen.
-            guard let snapshot = planner.snapshot, sheet == nil, whatsNew == nil else { return }
+            openDailyRitualIfPossible()
+            guard planner.snapshot != nil, sheet == nil, whatsNew == nil, dailyRitual == nil else { return }
             // A first launch has seen nothing, so it opens the newest notes; an update opens what is new since.
             let unseen = SpreadReleaseNotes.unseen(
                 for: SpreadReleaseNotes.appVersion, lastSeenID: lastSeenReleaseID)
@@ -139,9 +154,19 @@ public struct SpreadLiveRoot: View {
             if let latest = SpreadReleaseNotes.newest(for: SpreadReleaseNotes.appVersion) {
                 lastSeenReleaseID = latest.id
             }
+            openDailyRitualIfPossible()
         }) { presentation in
             WhatsNewSheet(current: presentation.notes)
         }
+    }
+
+    private func openDailyRitualIfPossible() {
+        let key = "native.notification.openRitual"
+        guard planner.snapshot != nil, dailyRitual == nil, sheet == nil, whatsNew == nil,
+              let identifier = UserDefaults.standard.string(forKey: key),
+              let ritual = SpreadDailyRitual(rawValue: identifier) else { return }
+        UserDefaults.standard.removeObject(forKey: key)
+        dailyRitual = ritual
     }
 
     private var errorShown: Binding<Bool> {
