@@ -100,15 +100,25 @@ jobs:
           python3 scripts/app-store-preflight.py --bundle dist-ios
 
       - name: Build the app and widget for the iOS Simulator (unsigned)
+        env:
+          JOURNEYS: ${{ inputs.journeys || 'regression' }}
+          UDID: ${{ steps.simulator.outputs.udid }}
         run: |
           set -o pipefail
+          destination='generic/platform=iOS Simulator'
+          architecture=()
+          if [[ "$JOURNEYS" == v2-capture-audit ]]; then
+            destination="platform=iOS Simulator,id=$UDID"
+            architecture=(ONLY_ACTIVE_ARCH=YES)
+          fi
           xcodebuild \
             -project ios/App/App.xcodeproj \
             -scheme App \
             -configuration Debug \
             -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' \
+            -destination "$destination" \
             -derivedDataPath "$DERIVED" \
+            "${architecture[@]}" \
             CODE_SIGNING_ALLOWED=NO \
             build | tee artifacts-build.log | grep -E "error:|warning: unable|BUILD (SUCCEEDED|FAILED)|\*\* " || true
           grep -q "BUILD SUCCEEDED" artifacts-build.log

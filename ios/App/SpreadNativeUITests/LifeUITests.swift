@@ -73,8 +73,9 @@ final class LifeUITests: XCTestCase {
             startLife(ritualFixture: true, v2Audit: true)
         }
         XCTAssertTrue(work.waitForExistence(timeout: 40), "The audit fixture did not reach the native planner.")
-        waitUntilHittable(work)
+        // The center of a collapsed card is covered by the next card. Tap its exposed strip.
         let strip = work.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15))
+        capture("audit-v2-baseline-stack")
         strip.tap()
         let taskList = app.buttons["life-tasks-button"]
         waitUntilHittable(taskList)
