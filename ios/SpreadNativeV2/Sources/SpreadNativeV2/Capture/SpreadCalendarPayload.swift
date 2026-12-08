@@ -162,7 +162,7 @@ enum SpreadCalendarPayload {
         let first = try EventDate(start)
         let last = try fields["DTEND"].map(EventDate.init)
         let timing = try first.timing(ending: last)
-        let singleLine = fields["SUMMARY"]?.text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        let singleLine = fields["SUMMARY"]?.text?.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         return SpreadCalendarEvent(
             uid: uid,
             summary: singleLine.flatMap { $0.isEmpty ? nil : $0 } ?? "Untitled event",
