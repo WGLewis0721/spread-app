@@ -377,6 +377,7 @@ struct LifeWeekAheadSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var chosenWeek: String?
+    @State private var draftIdentity = UUID()
     @AccessibilityFocusState private var questionFocused: Bool
     @State private var areaIndex = 0
     @State private var step = Step.hours
@@ -458,6 +459,10 @@ struct LifeWeekAheadSheet: View {
             chosenWeek = nil
             resetProgress()
         }
+        .onChange(of: planner.state?.sessionId) { _, _ in
+            chosenWeek = nil
+            resetProgress()
+        }
         .onChange(of: planner.snapshot?.weekKey) { _, week in
             if let chosenWeek, chosenWeek != week {
                 self.chosenWeek = nil
@@ -476,6 +481,7 @@ struct LifeWeekAheadSheet: View {
     }
 
     private func resetProgress() {
+        draftIdentity = UUID()
         areaIndex = 0
         step = .hours
         selectedDay = ""
@@ -727,7 +733,8 @@ struct LifeWeekAheadSheet: View {
                     chosenWeek = snapshot.weekKey
                 }
                 Button {
-                    submit(["type": "changeWeek", "direction": 1]) {
+                    let followingWeek = LifeCalendarRules.shiftDay(snapshot.weekKey, by: 7)
+                    submit(["type": "changeWeek", "direction": 1], followingWeek: followingWeek) {
                         resetProgress()
                         chosenWeek = planner.snapshot?.weekKey
                     }
@@ -879,15 +886,25 @@ struct LifeWeekAheadSheet: View {
         .spreadCard(usesLifePalette: true)
     }
 
-    private func submit(_ action: [String: Any], afterSuccess: @escaping () -> Void) {
-        guard !busy && !planner.busy else { return }
+    private var requestContext: LifeWeekAheadRequestContext? {
+        guard let state = planner.state else { return nil }
+        return LifeWeekAheadRequestContext(profileId: state.envelope.profileId, sessionId: state.sessionId,
+                                           weekKey: state.envelope.snapshot.weekKey, draft: draftIdentity)
+    }
+
+    private func submit(_ action: [String: Any], followingWeek: String? = nil,
+                        afterSuccess: @escaping () -> Void) {
+        guard !busy && !planner.busy, let context = requestContext else { return }
         busy = true
         message = nil
-        let profile = planner.state?.envelope.profileId
         Task { @MainActor in
+            guard context.accepts(requestContext) else {
+                busy = false
+                return
+            }
             let success = await planner.send(action)
             busy = false
-            guard planner.state?.envelope.profileId == profile else { return }
+            guard context.accepts(requestContext, followingWeek: success ? followingWeek : nil) else { return }
             if success { afterSuccess() }
             else { message = planner.error ?? "The change could not be saved. Try again." }
         }
