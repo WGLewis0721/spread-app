@@ -64,6 +64,10 @@ final class LifeUITests: XCTestCase {
         pause.tap()
         XCTAssertTrue(app.buttons["quick-time-resume"].waitForExistence(timeout: 10))
         capture("audit-v2-quick-time-paused")
+        let discard = app.buttons["quick-time-discard"]
+        waitUntilHittable(discard)
+        discard.tap()
+        waitUntilHittable(app.buttons["quick-time-start"])
     }
 
     private func waitUntilHittable(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {

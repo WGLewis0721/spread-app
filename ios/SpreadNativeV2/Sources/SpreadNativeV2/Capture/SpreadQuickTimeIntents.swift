@@ -107,9 +107,10 @@ struct SpreadQuickTimeActivity: ActivityAttributes {
     }
 
     static func revoke(except profile: String?, generation: UUID?) async {
-        for item in Activity<SpreadQuickTimeActivity>.activities
-            where item.attributes.profile != profile || item.attributes.generation != generation {
-            await item.end(nil, dismissalPolicy: .immediate)
+        for item in Activity<SpreadQuickTimeActivity>.activities {
+            let otherProfile = item.attributes.profile != profile
+            let retiredGeneration = generation.map { item.attributes.generation != $0 } ?? false
+            if otherProfile || retiredGeneration { await item.end(nil, dismissalPolicy: .immediate) }
         }
     }
 }

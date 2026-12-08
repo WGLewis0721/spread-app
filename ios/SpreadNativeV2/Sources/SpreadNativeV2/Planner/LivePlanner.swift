@@ -213,6 +213,8 @@ struct HoursShortage: Equatable {
         if state?.sessionId != value.sessionId || state?.envelope.profileId != value.envelope.profileId || state?.envelope.snapshot.weekKey != value.envelope.snapshot.weekKey { details = [:]; undoId = nil; redoId = nil }
         if state?.envelope.profileId != value.envelope.profileId {
             SpreadCaptureDestinationSnapshot.publish(nil)
+            WidgetCenter.shared.reloadTimelines(ofKind: SpreadCaptureDestinationSnapshot.widgetKind)
+            await SpreadQuickTimeActivities.revoke(except: value.envelope.profileId, generation: nil)
             captureContext = nil
             pendingCaptures = []
             capturesNeedingDestination = []
