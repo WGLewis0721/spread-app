@@ -9,12 +9,14 @@ final class LifeUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    private func startLife(showWhatsNew: Bool = false, ritualFixture: Bool = false, withCapacity: Bool = true) {
+    private func startLife(showWhatsNew: Bool = false, ritualFixture: Bool = false, withCapacity: Bool = true,
+                           captureProbe: Bool = false) {
         if app.state != .notRunning { app.terminate() }
         let seen = showWhatsNew ? "test-previous-release" : "2026-11-11-life-week"
         app.launchArguments = ["-native.weekMonth.previewEnabled", "YES",
                                "-native.whatsNew.lastSeenRelease", seen] + EditorialArtTestMode.arguments
             + (ritualFixture ? ["-SpreadPauseReviewForAudit"] : [])
+            + (captureProbe ? ["-SpreadV2StartCaptureProbe"] : [])
         app.launchEnvironment = ritualFixture ? [
             "SPREAD_RITUAL_AUDIT_FIXTURE": ritualData(withCapacity: withCapacity)
         ] : [:]
@@ -51,10 +53,66 @@ final class LifeUITests: XCTestCase {
     }
 
     private func capture(_ title: String) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
+        capture(title, screenshot: app.screenshot())
+    }
+
+    private func capture(_ title: String, screenshot: XCUIScreenshot) {
+        let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = title
         attachment.lifetime = .keepAlways
         add(attachment)
+    }
+
+    func testV2BaselineLifeNotesAndFocus() {
+        startLife(ritualFixture: true)
+        let work = app.descendants(matching: .any).matching(identifier: "life-card-work").firstMatch
+        waitUntilHittable(work)
+        let strip = work.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15))
+        strip.tap()
+        let taskList = app.buttons["life-tasks-button"]
+        waitUntilHittable(taskList)
+        capture("audit-v2-baseline-life")
+        taskList.tap()
+
+        let task = app.buttons.containing(.staticText, identifier: "Share the proposal").firstMatch
+        waitUntilHittable(task)
+        task.tap()
+        let addBlock = app.buttons["add-block"]
+        waitUntilHittable(addBlock)
+        addBlock.tap()
+        let notes = app.buttons["format-notes"]
+        waitUntilHittable(notes)
+        notes.tap()
+        let noteEditor = app.descendants(matching: .any).matching(identifier: "content-notes").firstMatch
+        XCTAssertTrue(noteEditor.waitForExistence(timeout: 10))
+        capture("audit-v2-baseline-notes")
+        let done = app.buttons["task-sheet-done"]
+        waitUntilHittable(done)
+        done.tap()
+
+        waitUntilHittable(taskList)
+        if taskList.value as? String == "Open" { taskList.tap() }
+        let focus = app.buttons["life-focus-timer"]
+        for _ in 0..<3 where !focus.isHittable { app.swipeUp() }
+        waitUntilHittable(focus)
+        focus.tap()
+        XCTAssertTrue(app.buttons["focus-start"].waitForExistence(timeout: 10))
+        capture("audit-v2-baseline-focus")
+    }
+
+    func testV2SyntheticLiveActivityRoute() {
+        startLife(ritualFixture: true, captureProbe: true)
+        XCUIDevice.shared.press(.home)
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let island = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.035))
+        island.press(forDuration: 1)
+        let action = springboard.buttons["Test action"].firstMatch
+        let available = action.waitForExistence(timeout: 8)
+        capture(available ? "audit-v2-activity-ready" : "audit-v2-activity-unavailable", screenshot: XCUIScreen.main.screenshot())
+        XCTAssertTrue(available, "The simulator did not expose the synthetic Dynamic Island button.")
+        action.tap()
+        XCTAssertTrue(springboard.staticTexts["Test action recorded"].waitForExistence(timeout: 8))
+        capture("audit-v2-activity-recorded", screenshot: XCUIScreen.main.screenshot())
     }
 
     func testAuditPlannerScreens() {

@@ -17,7 +17,7 @@ on:
       journeys:
         description: Simulator test selection
         type: choice
-        options: [regression, visual-audit]
+        options: [regression, visual-audit, v2-capture-audit]
         default: regression
       appearance:
         description: Simulator appearance
@@ -75,7 +75,7 @@ jobs:
           devices = json.load(sys.stdin)["devices"]
           phones = [(runtime, d) for runtime, items in devices.items() if ".iOS-" in runtime
                     for d in items if d["name"].startswith("iPhone") and d.get("isAvailable", True)]
-          if os.environ["JOURNEYS"] == "visual-audit":
+          if os.environ["JOURNEYS"] in {"visual-audit", "v2-capture-audit"}:
               phones = [pair for pair in phones if pair[1]["name"] == "iPhone 17 Pro Max"]
               if not phones:
                   sys.exit("The visual-audit iPhone 17 Pro Max is unavailable.")
@@ -172,7 +172,7 @@ jobs:
       - name: Simulator journeys for Life
         id: journeys
         if: ${{ steps.launch.outcome == 'success' }}
-        continue-on-error: ${{ inputs.journeys != 'visual-audit' }}
+        continue-on-error: ${{ inputs.journeys == 'regression' || inputs.journeys == '' }}
         env:
           JOURNEYS: ${{ inputs.journeys || 'regression' }}
         run: |
@@ -181,6 +181,8 @@ jobs:
           if [[ "$JOURNEYS" == visual-audit ]]; then
             tests=(testAuditWeekReview testAuditWeekAhead testAuditJourney testAuditRitualValidationError
                    testWeekReviewHoldResumesAndHandoffNeedsAnExplicitTap)
+          elif [[ "$JOURNEYS" == v2-capture-audit ]]; then
+            tests=(testV2BaselineLifeNotesAndFocus testV2SyntheticLiveActivityRoute)
           else
             tests=(testLifeDeleteThroughDetailsRestoresExactAreaWithUndo
                    testLifeWeekToggleAndCalendarNavigatorAreReachable
