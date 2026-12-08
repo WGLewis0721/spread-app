@@ -15,6 +15,7 @@ on:
     paths:
       - 'ios/SpreadNativeV2/Sources/**'
       - 'ios/App/SpreadWidget/**'
+      - 'ios/App/SpreadCalendarShare/**'
       - 'ios/App/App/*.swift'
       - '.github/workflows/native-typecheck.yml'
   workflow_dispatch:
@@ -43,7 +44,12 @@ jobs:
           ios/App/SpreadWidget/SpreadTimerWidget.swift
           ios/App/SpreadWidget/SpreadLifeCardsWidget.swift
           ios/App/SpreadWidget/SpreadCaptureProbeWidget.swift
+          ios/App/SpreadWidget/SpreadQuickTimeWidget.swift
           ios/SpreadNativeV2/Sources/SpreadNativeV2/Capture/SpreadCaptureRouteProbe.swift
+          ios/SpreadNativeV2/Sources/SpreadNativeV2/Capture/SpreadPendingCapture.swift
+          ios/SpreadNativeV2/Sources/SpreadNativeV2/Capture/SpreadQuickTimeSession.swift
+          ios/SpreadNativeV2/Sources/SpreadNativeV2/Capture/SpreadQuickTimeIntents.swift
+          ios/SpreadNativeV2/Sources/SpreadNativeV2/Capture/SpreadTimekeepingMath.swift
           ios/SpreadNativeV2/Sources/SpreadNativeV2/Focus/SpreadFocusActivityAttributes.swift
           ios/SpreadNativeV2/Sources/SpreadNativeV2/Widget/SpreadWidgetShared.swift
           ios/SpreadNativeV2/Sources/SpreadNativeV2/Focus/SpreadFocusSession.swift
@@ -52,6 +58,16 @@ jobs:
           ios/SpreadNativeV2/Sources/SpreadNativeV2/Focus/SpreadLocalAlerts.swift
           ios/SpreadNativeV2/Sources/SpreadNativeV2/Widget/SpreadFocusWidgetPublisher.swift
           ios/SpreadNativeV2/Sources/SpreadNativeV2/Focus/SpreadDayPlan.swift
+
+      - name: Type-check the Calendar Share extension
+        if: ${{ !cancelled() }}
+        run: >
+          xcrun --sdk iphonesimulator swiftc -typecheck -parse-as-library -application-extension
+          -target arm64-apple-ios17.0-simulator -swift-version 5 -D DEBUG
+          ios/App/SpreadCalendarShare/CalendarShareController.swift
+          ios/SpreadNativeV2/Sources/SpreadNativeV2/Capture/SpreadCalendarProvider.swift
+          ios/SpreadNativeV2/Sources/SpreadNativeV2/Capture/SpreadCalendarPayload.swift
+          ios/SpreadNativeV2/Sources/SpreadNativeV2/Capture/SpreadPendingCapture.swift
 
       - name: Type-check the native Swift package
         # Reported even when the widget step fails, so one run shows every problem.

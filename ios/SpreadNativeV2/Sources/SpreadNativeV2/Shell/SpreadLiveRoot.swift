@@ -81,6 +81,10 @@ public struct SpreadLiveRoot: View {
             guard scenePhase == .active else { return }
             Task { await planner.reconcileCaptures(showNames: showNamesOutsideApp) }
         }
+        .onReceive(NotificationCenter.default.publisher(for: SpreadQuickTime.changed)) { _ in
+            guard scenePhase == .active else { return }
+            Task { await planner.reconcileCaptures(showNames: showNamesOutsideApp) }
+        }
         .onChange(of: showNamesOutsideApp) { _, _ in
             SpreadFocusPreferences.publishFromApp()
             // Block labels and the focus title are written with the names setting, so write them again now.

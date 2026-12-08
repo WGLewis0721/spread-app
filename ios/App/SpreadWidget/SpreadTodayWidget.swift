@@ -277,6 +277,8 @@ struct SpreadWidgetBundle: WidgetBundle {
         SpreadTimerWidget()
         SpreadLifeCardsWidget()
         SpreadFocusLiveActivityWidget()
+        SpreadQuickTimeWidget()
+        SpreadQuickTimeLiveWidget()
         #if DEBUG
         SpreadCaptureProbeWidget()
         SpreadCaptureProbeLiveActivity()

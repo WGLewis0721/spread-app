@@ -241,6 +241,8 @@ struct HoursShortage: Equatable {
             guard let profile, let current = self.state, current.envelope.profileId == profile else { return false }
             do {
                 let inbox = try SpreadCaptureDestinationSnapshot.inbox()
+                let sessions = SpreadQuickTimeSessionStore(inbox: inbox)
+                if let pending = try sessions.read(profile)?.pending { _ = try? inbox.capture(pending) }
                 let queued = try inbox.requests(for: profile)
                 self.captureInboxAvailable = true
                 var needsDestination: Set<UUID> = []
@@ -249,6 +251,7 @@ struct HoursShortage: Equatable {
                     guard self.state?.envelope.profileId == profile else { return false }
                     if reply.ok, let receipt = reply.captureReceipt, receipt.id == pending.id,
                        receipt.generation == pending.generation, !receipt.effectId.isEmpty {
+                        try sessions.acknowledge(pending)
                         try inbox.remove(pending)
                     }
                     if reply.error == "no-role" { needsDestination.insert(pending.id) }
@@ -263,6 +266,10 @@ struct HoursShortage: Equatable {
                     SpreadCaptureDestinationSnapshot(profileId: $0.profileId, generation: $0.generation,
                         destinations: $0.destinations, week: $0.week, showNamesOnWidgets: showNames)
                 })) { WidgetCenter.shared.reloadTimelines(ofKind: SpreadCaptureDestinationSnapshot.widgetKind) }
+                await SpreadQuickTimeActivities.revoke(except: context?.profileId, generation: context?.generation)
+                if let published = SpreadCaptureDestinationSnapshot.read() {
+                    await SpreadQuickTimeActivities.update(try sessions.read(profile), context: published)
+                }
                 return reply.ok
             } catch {
                 self.captureInboxAvailable = false
@@ -278,7 +285,9 @@ struct HoursShortage: Equatable {
     func discardCapture(_ pending: SpreadPendingCapture) -> Bool {
         guard pending.profileID == state?.envelope.profileId else { return false }
         do {
-            try SpreadCaptureDestinationSnapshot.inbox().remove(pending)
+            let inbox = try SpreadCaptureDestinationSnapshot.inbox()
+            try SpreadQuickTimeSessionStore(inbox: inbox).acknowledge(pending)
+            try inbox.remove(pending)
             pendingCaptures.removeAll { $0.id == pending.id }
             WidgetCenter.shared.reloadTimelines(ofKind: SpreadCaptureDestinationSnapshot.widgetKind)
             return true
@@ -289,7 +298,9 @@ struct HoursShortage: Equatable {
         guard capturesNeedingDestination.contains(pending.id), pending.profileID == state?.envelope.profileId,
               pending.generation == captureContext?.generation else { return false }
         do {
-            try SpreadCaptureDestinationSnapshot.inbox().reassign(pending, to: destination)
+            let inbox = try SpreadCaptureDestinationSnapshot.inbox()
+            try SpreadQuickTimeSessionStore(inbox: inbox).acknowledge(pending)
+            try inbox.reassign(pending, to: destination)
             await reconcileCaptures(showNames: showNames)
             return true
         } catch { return false }
