@@ -180,6 +180,7 @@ struct HoursShortage: Equatable {
     @Published private(set) var pendingCaptures: [SpreadPendingCapture] = []
     @Published private(set) var capturesNeedingDestination: Set<UUID> = []
     @Published private(set) var captureInboxAvailable = false
+    private var confirmedCaptureIDs: [UUID] = []
     /// Outcome of the last rollover request: "done", "confirm" (next week has content), or "empty".
     @Published var rolloverOutcome: String?
     private let exchange: (String) async throws -> String
@@ -215,6 +216,7 @@ struct HoursShortage: Equatable {
             captureContext = nil
             pendingCaptures = []
             capturesNeedingDestination = []
+            confirmedCaptureIDs = []
         }
         state = value
         profiles = reply.profiles ?? []
@@ -260,6 +262,7 @@ struct HoursShortage: Equatable {
                 let queued = try inbox.requests(for: profile)
                 self.captureInboxAvailable = true
                 var needsDestination: Set<UUID> = []
+                var acknowledged = false
                 for pending in queued {
                     let reply = try await self.captureExchange(["type": "saveLocalCapture", "capture": pending.wireValue], in: current)
                     guard self.state?.envelope.profileId == profile else { return false }
@@ -267,19 +270,23 @@ struct HoursShortage: Equatable {
                        receipt.generation == pending.generation, !receipt.effectId.isEmpty {
                         try sessions.acknowledge(pending)
                         try inbox.remove(pending)
+                        self.confirmedCaptureIDs.append(pending.id)
+                        acknowledged = true
                     }
                     if reply.error == "no-role" { needsDestination.insert(pending.id) }
                 }
                 self.pendingCaptures = try inbox.requests(for: profile)
                 self.capturesNeedingDestination = needsDestination
+                self.confirmedCaptureIDs = Array(self.confirmedCaptureIDs.suffix(64))
                 let reply = try await self.captureExchange(["type": "captureContext"], in: current)
                 guard self.state?.envelope.profileId == profile else { return false }
                 let context = reply.captureContext
                 self.captureContext = context
-                if SpreadCaptureDestinationSnapshot.publish(context.map({
+                let publishedChange = SpreadCaptureDestinationSnapshot.publish(context.map {
                     SpreadCaptureDestinationSnapshot(profileId: $0.profileId, generation: $0.generation,
                         destinations: $0.destinations, week: $0.week, showNamesOnWidgets: showNames)
-                })) { WidgetCenter.shared.reloadTimelines(ofKind: SpreadCaptureDestinationSnapshot.widgetKind) }
+                })
+                if publishedChange || acknowledged { WidgetCenter.shared.reloadTimelines(ofKind: SpreadCaptureDestinationSnapshot.widgetKind) }
                 await SpreadQuickTimeActivities.revoke(except: context?.profileId, generation: context?.generation)
                 if let published = SpreadCaptureDestinationSnapshot.read() {
                     await SpreadQuickTimeActivities.update(try sessions.read(profile), context: published)
@@ -295,6 +302,8 @@ struct HoursShortage: Equatable {
         tail = task
         _ = await task.value
     }
+
+    func hasConfirmedCapture(_ id: UUID) -> Bool { confirmedCaptureIDs.contains(id) }
 
     func discardCapture(_ pending: SpreadPendingCapture) -> Bool {
         guard pending.profileID == state?.envelope.profileId else { return false }

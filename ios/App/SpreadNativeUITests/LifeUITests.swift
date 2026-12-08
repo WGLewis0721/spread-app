@@ -48,9 +48,15 @@ final class LifeUITests: XCTestCase {
         waitUntilHittable(log)
         capture("audit-v2-quick-time-before-log")
         log.tap()
-        XCTAssertTrue(app.staticTexts["15m"].firstMatch.waitForExistence(timeout: 15))
+        let actual = app.descendants(matching: .any).matching(identifier: "quick-time-actual-total").firstMatch
+        let updated = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            actual.exists && actual.value as? String == "15 minutes"
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [updated], timeout: 15), .completed,
+                       "The receipt did not update actual time to 15 minutes.")
         capture("audit-v2-quick-time-actual-balance")
         let start = app.buttons["quick-time-start"]
+        for _ in 0..<3 where !start.isHittable { app.swipeUp() }
         waitUntilHittable(start)
         start.tap()
         let pause = app.buttons["quick-time-pause"]
@@ -103,10 +109,12 @@ final class LifeUITests: XCTestCase {
         }
         XCTAssertTrue(work.waitForExistence(timeout: 40), "The audit fixture did not reach the native planner.")
         // The center of a collapsed card is covered by the next card. Tap its exposed strip.
-        let strip = work.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15))
+        let strip = work.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.07))
         capture("audit-v2-baseline-stack")
         strip.tap()
         let taskList = app.buttons["life-tasks-button"]
+        if !taskList.waitForExistence(timeout: 5), work.exists { strip.tap() }
+        for _ in 0..<3 where taskList.exists && !taskList.isHittable { app.swipeUp() }
         waitUntilHittable(taskList)
         capture("audit-v2-baseline-life")
         taskList.tap()

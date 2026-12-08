@@ -644,7 +644,7 @@ struct MoreSheet: View {
                             Button { showQuickTime = true } label: {
                                 Label("Quick Time and imports", systemImage: "clock")
                                     .font(.subheadline.weight(.semibold))
-                                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                                    .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
                                     .padding(.horizontal, Spread.space3)
                                     .background(LifePalette.surface, in: RoundedRectangle(cornerRadius: Spread.radiusRow))
                             }

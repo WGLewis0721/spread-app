@@ -89,9 +89,10 @@ struct SpreadQuickTimeSheet: View {
             if let destination = destinations.first(where: { $0.id == area }) {
                 let balance = destination.budgetSeconds - destination.actualSeconds
                 let toPlace = destination.budgetSeconds - destination.placedSeconds
-                LabeledContent("Actual time", value: SpreadQuickTime.duration(destination.actualSeconds))
-                LabeledContent(balance < 0 ? "Over budget" : "Left to spend", value: SpreadQuickTime.duration(balance))
-                LabeledContent(toPlace < 0 ? "Placed over budget" : "Left to place", value: SpreadQuickTime.duration(toPlace))
+                timeValue("Actual time", seconds: destination.actualSeconds)
+                    .accessibilityIdentifier("quick-time-actual-total")
+                timeValue(balance < 0 ? "Over budget" : "Left to spend", seconds: balance)
+                timeValue(toPlace < 0 ? "Placed over budget" : "Left to place", seconds: toPlace)
                 ForEach([15, 30, 60], id: \.self) { minutes in
                     Button("Log \(minutes) minutes") { log(minutes, in: destination) }
                         .frame(minHeight: 44)
@@ -113,6 +114,19 @@ struct SpreadQuickTimeSheet: View {
         }
     }
 
+    private func timeValue(_ title: String, seconds: Int) -> some View {
+        let formatter = DateComponentsFormatter()
+        formatter.allowedUnits = [.hour, .minute, .second]
+        formatter.unitsStyle = .full
+        let spoken = formatter.string(from: TimeInterval(abs(seconds))) ?? SpreadQuickTime.duration(seconds)
+        return LabeledContent(title) {
+            Text(SpreadQuickTime.duration(seconds)).monospacedDigit().foregroundStyle(LifePalette.ink)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityValue(spoken)
+    }
+
     private var history: some View {
         let entries = (planner.captureContext?.history ?? []).filter { $0.roleId == area }
         return Section("Recent actual time") {
@@ -129,8 +143,8 @@ struct SpreadQuickTimeSheet: View {
             if !area.isEmpty, entries.isEmpty { Text("No time logged yet.").foregroundStyle(.secondary) }
             ForEach(entries) { entry in
                 Button { editing = entry } label: {
-                    LabeledContent(entry.day, value: SpreadQuickTime.duration(entry.seconds))
-                        .frame(minHeight: 44)
+                    let label = PlannerDates.label(PlannerDates.date(entry.day), pattern: "MMM d, yyyy")
+                    timeValue(label, seconds: entry.seconds).frame(minHeight: 44)
                 }.accessibilityHint("Edit logged time")
             }
         }
@@ -187,9 +201,10 @@ struct SpreadQuickTimeSheet: View {
     private func log(_ minutes: Int, in destination: SpreadCaptureDestinationSnapshot.Destination) {
         perform {
             guard let published else { return }
-            try SpreadQuickTime.fixed(minutes, id: UUID(), at: .now, context: published, area: destination.id)
+            let id = UUID()
+            try SpreadQuickTime.fixed(minutes, id: id, at: .now, context: published, area: destination.id)
             await reload()
-            notice = "Time captured. Check Actual time and Pending captures for the result."
+            notice = planner.hasConfirmedCapture(id) ? "Time saved." : "Time captured. Waiting for Spread to confirm the save."
         }
     }
 

@@ -62,11 +62,11 @@ private struct CalendarShareSheet: View {
                                 .submitLabel(.done)
                                 .onSubmit { editingTitle = false }
                                 .frame(minHeight: 44)
-                            Picker("Life area", selection: $destination) {
-                                Text("Choose an area").tag("")
-                                ForEach(destinations?.destinations ?? []) { area in Text(area.name).tag(area.id) }
+                            NavigationLink {
+                                CalendarShareDestinationPicker(areas: destinations?.destinations ?? [], selected: $destination)
+                            } label: {
+                                LabeledContent("Life area", value: destinations?.destinations.first(where: { $0.id == destination })?.name ?? "Choose an area")
                             }
-                            .pickerStyle(.navigationLink)
                             .frame(minHeight: 44)
                             DatePicker("Plan week", selection: $day, displayedComponents: .date)
                                 .frame(minHeight: 44)
@@ -169,5 +169,35 @@ private struct CalendarShareSheet: View {
         } catch {
             problem = "The import couldn’t be captured. Open Spread to check pending captures, then try again."
         }
+    }
+}
+
+private struct CalendarShareDestinationPicker: View {
+    let areas: [SpreadCaptureDestinationSnapshot.Destination]
+    @Binding var selected: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+
+    var body: some View {
+        let matches = areas.filter { query.isEmpty || $0.name.localizedStandardContains(query) }
+        List(matches) { area in
+            Button {
+                selected = area.id
+                dismiss()
+            } label: {
+                HStack {
+                    Text(area.name)
+                    Spacer()
+                    if selected == area.id { Image(systemName: "checkmark").accessibilityHidden(true) }
+                }
+                .frame(minHeight: 44)
+            }
+            .accessibilityAddTraits(selected == area.id ? [.isSelected] : [])
+        }
+        .overlay {
+            if matches.isEmpty { ContentUnavailableView.search(text: query) }
+        }
+        .navigationTitle("Life area")
+        .searchable(text: $query, prompt: "Search Life areas")
     }
 }

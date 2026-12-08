@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { installBrowser } from "../../test-support/browser-env.ts";
 import { collectFullPayload, fullBackupText, parseFullBackup, planRestoreAsNew } from "./backup.ts";
-import { normalizeData } from "./model.ts";
+import { normalizeData, weekKey } from "./model.ts";
 import { CURRENT_SCHEMA, SCHEMA_KEY } from "./schema.ts";
 import { createMirrorWriter, restoreIfEmpty, type MirrorSlot } from "./native-mirror.ts";
 import { noteSaved } from "./local-status.ts";
@@ -130,11 +130,33 @@ test("mirror read-back confirms the saved body and restore rotates its generatio
     assert.equal(await writer.confirm(profile.store, storage.getItem(profile.store)!), true);
     const expected = saved().capture!;
     storage.map.clear();
+    storage.failWhen = (key) => key === SCHEMA_KEY;
+    assert.equal((await restoreIfEmpty(storage, adapter)).restored, false);
+    assert.equal(storage.getItem(profile.store), null);
+    storage.failWhen = null;
     assert.equal((await restoreIfEmpty(storage, adapter)).restored, true);
     const recovered = saved().capture!;
     assert.notEqual(recovered.generation, expected.generation);
     assert.deepEqual(recovered.receipts, expected.receipts);
     assert.deepEqual(recovered.actualTime, expected.actualTime);
+  } finally { router.dispose(); }
+});
+
+test("the current-week projection keeps budget, placed time, and actual time separate", async () => {
+  const { router, command, input } = await setup();
+  try {
+    const week = weekKey();
+    const day = week;
+    const capture = input({ type: "trackedTime", days: [{ day, seconds: 7200 }] });
+    useSpread.getState().openWeek(week);
+    useSpread.getState().setHours(capture.destinationId, 8);
+    useSpread.getState().addAllocation(capture.destinationId, day, 6);
+    assert.equal((await router.dispatch(command({ type: "saveLocalCapture", capture }))).ok, true);
+    const reply = await router.dispatch(command({ type: "captureContext" }));
+    const area = reply.captureContext!.destinations.find((item) => item.id === capture.destinationId)!;
+    assert.equal(reply.captureContext!.week, week);
+    assert.equal(area.budgetSeconds - area.placedSeconds, 7200);
+    assert.equal(area.budgetSeconds - area.actualSeconds, 21600);
   } finally { router.dispose(); }
 });
 
