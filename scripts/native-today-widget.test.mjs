@@ -376,9 +376,9 @@ test("the island opens the planned day, and a hand-started session still opens t
     assert.match(focusSheet, /@AppStorage\("native\.focus\.notifyWhenDone"\)/);
     assert.match(intents, /SpreadFocusPreferences\.notifyWhenDone\(\)/);
     const onChange = handler(focusSheet, "onChange(of: notifyWhenDone)", 700);
-    assert.match(onChange, /SpreadLocalAlerts\.authorized\(\)/);
+    assert.match(onChange, /refreshFocusAlert\(prompt: true\)/);
     assert.match(onChange, /SpreadLocalAlerts\.cancelFocus\(\)/);
-    assert.match(alerts, /case \.notDetermined:\s*return \(try\? await center\.requestAuthorization/);
+    assert.match(alerts, /authorizationStatus == \.notDetermined && prompt[\s\S]*?try await center\.requestAuthorization/);
   });
 
   test("the Live Activity switch starts, refreshes and ends the island, and nothing starts while it is off", () => {

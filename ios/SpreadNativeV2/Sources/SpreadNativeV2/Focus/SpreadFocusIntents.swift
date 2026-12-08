@@ -37,7 +37,7 @@ enum SpreadFocusControls {
         SpreadFocusWidgetPublisher.publish()
         SpreadFocusLiveActivityController.refresh(session)
         if let session, session.phase == .running, notify {
-            Task { await SpreadLocalAlerts.scheduleFocus(session) }
+            SpreadLocalAlerts.scheduleFocus(session)
         } else {
             SpreadLocalAlerts.cancelFocus()
         }

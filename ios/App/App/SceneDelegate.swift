@@ -20,8 +20,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         if url.host == "today" {
             Self.requestToday()
         } else if url.host == "focus" {
-            UserDefaults.standard.set(true, forKey: "native.widget.openFocus")
-            NotificationCenter.default.post(name: Notification.Name("SpreadOpenFocus"), object: nil)
+            Self.requestFocus()
         } else if url.host == "life" {
             // spread://life?card=<id> opens that Life card. A missing or empty id is ignored.
             let card = URLComponents(url: url, resolvingAgainstBaseURL: false)?
@@ -36,6 +35,12 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     static func requestToday() {
         UserDefaults.standard.set(true, forKey: "native.widget.openToday")
         NotificationCenter.default.post(name: Notification.Name("SpreadOpenToday"), object: nil)
+    }
+
+    @MainActor
+    static func requestFocus() {
+        UserDefaults.standard.set(true, forKey: "native.widget.openFocus")
+        NotificationCenter.default.post(name: Notification.Name("SpreadOpenFocus"), object: nil)
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {

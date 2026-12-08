@@ -29,7 +29,14 @@ final class SpreadFocusTimer: ObservableObject {
     func noteActiveProfile(_ profileId: String) {
         guard !profileId.isEmpty else { return }
         let changed = SpreadFocusStore.activeProfile() != profileId
-        if changed { SpreadFocusStore.setActiveProfile(profileId) }
+        if changed {
+            SpreadFocusStore.setActiveProfile(profileId)
+            SpreadLocalAlerts.cancelFocus()
+            if let stored = SpreadFocusStore.load(), stored.profileId == profileId,
+               stored.phase == .running, SpreadFocusPreferences.notifyWhenDone() {
+                SpreadLocalAlerts.scheduleFocus(stored)
+            }
+        }
         // Preserve the previous launch-time completion behavior, but run it only
         // after the widget can validate the active profile.
         reconcile()

@@ -16,9 +16,22 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
                                 didReceive response: UNNotificationResponse,
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
         defer { completionHandler() }
-        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
-              response.notification.request.content.userInfo["destination"] as? String == "today" else { return }
-        Task { @MainActor in SceneDelegate.requestToday() }
+        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier else { return }
+        let identifier = response.notification.request.identifier
+        Task { @MainActor in
+            switch identifier {
+            case "spread.daily.planning": SceneDelegate.requestToday()
+            case "spread.focus.finished": SceneDelegate.requestFocus()
+            default: break
+            }
+        }
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                willPresent notification: UNNotification,
+                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        // Focus already updates in the foreground. Daily planning has no in-app alert.
+        completionHandler(notification.request.identifier == "spread.daily.planning" ? [.banner, .sound] : [])
     }
 
     func applicationWillResignActive(_ application: UIApplication) {
