@@ -1,13 +1,16 @@
 #if canImport(Darwin)
 import Foundation
 import CryptoKit
+import Darwin
 
 struct SpreadQuickTimeSession: Codable, Equatable {
     struct Clock: Codable, Equatable {
         let wall: Date
         let uptime: TimeInterval
 
-        static func read() -> Self { Self(wall: .now, uptime: ProcessInfo.processInfo.systemUptime) }
+        static func read() -> Self {
+            Self(wall: .now, uptime: TimeInterval(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1_000_000_000)
+        }
     }
     enum Phase: String, Codable { case running, paused, review, pending }
     enum Failure: LocalizedError {

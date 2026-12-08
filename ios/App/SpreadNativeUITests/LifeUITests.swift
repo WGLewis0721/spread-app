@@ -10,7 +10,7 @@ final class LifeUITests: XCTestCase {
     }
 
     private func startLife(showWhatsNew: Bool = false, ritualFixture: Bool = false, withCapacity: Bool = true,
-                           captureProbe: Bool = false, v2Audit: Bool = false) {
+                           captureProbe: Bool = false, v2Audit: Bool = false, quickTimeAudit: Bool = false) {
         if app.state != .notRunning { app.terminate() }
         let seen = showWhatsNew ? "test-previous-release" :
             (v2Audit ? "notes-35fdc1552a42" : "2026-11-11-life-week")
@@ -21,6 +21,7 @@ final class LifeUITests: XCTestCase {
         app.launchEnvironment = ritualFixture ? [
             "SPREAD_RITUAL_AUDIT_FIXTURE": ritualData(withCapacity: withCapacity, withNotes: v2Audit)
         ] : [:]
+        if quickTimeAudit { app.launchEnvironment["SPREAD_V2_CAPTURE_AUDIT"] = UUID().uuidString }
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "life-root").firstMatch
             .waitForExistence(timeout: 90), "The opted-in native Life root did not load.")
@@ -29,6 +30,34 @@ final class LifeUITests: XCTestCase {
             if done.waitForExistence(timeout: 4) { done.tap() }
             waitUntilHittable(app.buttons["life-more"])
         }
+    }
+
+    func testV2QuickTimeCaptureAndPause() {
+        startLife(ritualFixture: true, v2Audit: true, quickTimeAudit: true)
+        app.buttons["life-more"].tap()
+        let quickTime = app.buttons["more-quick-time"]
+        for _ in 0..<5 where !quickTime.isHittable { app.swipeUp() }
+        waitUntilHittable(quickTime)
+        quickTime.tap()
+        let picker = app.buttons["quick-time-area"]
+        waitUntilHittable(picker)
+        picker.tap()
+        let work = app.buttons["Work"].firstMatch
+        if work.exists { work.tap() } else { app.staticTexts["Work"].firstMatch.tap() }
+        let log = app.buttons["quick-time-log-15"]
+        waitUntilHittable(log)
+        capture("audit-v2-quick-time-before-log")
+        log.tap()
+        XCTAssertTrue(app.staticTexts["15m"].firstMatch.waitForExistence(timeout: 15))
+        capture("audit-v2-quick-time-actual-balance")
+        let start = app.buttons["quick-time-start"]
+        waitUntilHittable(start)
+        start.tap()
+        let pause = app.buttons["quick-time-pause"]
+        waitUntilHittable(pause)
+        pause.tap()
+        XCTAssertTrue(app.buttons["quick-time-resume"].waitForExistence(timeout: 10))
+        capture("audit-v2-quick-time-paused")
     }
 
     private func waitUntilHittable(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {

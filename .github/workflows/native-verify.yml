@@ -127,20 +127,21 @@ jobs:
         run: |
           set -eu
           WIDGET="$APP/PlugIns/SpreadWidget.appex"
+          SHARE="$APP/PlugIns/SpreadCalendarShare.appex"
           test -d "$APP" || { echo "Missing $APP" >&2; exit 1; }
           test -d "$WIDGET" || { echo "The widget extension is not embedded" >&2; exit 1; }
-          for manifest in "$APP/PrivacyInfo.xcprivacy" "$WIDGET/PrivacyInfo.xcprivacy"; do
+          for manifest in "$APP/PrivacyInfo.xcprivacy" "$WIDGET/PrivacyInfo.xcprivacy" "$SHARE/PrivacyInfo.xcprivacy"; do
             test -f "$manifest" || { echo "Missing $manifest" >&2; exit 1; }
             plutil -lint "$manifest"
             echo "--- $manifest"
             plutil -p "$manifest"
           done
-          python3 - "$APP" "$WIDGET" <<'PY'
+          python3 - "$APP" "$WIDGET" "$SHARE" <<'PY'
           import plistlib, sys
           def load(path):
               with open(path, "rb") as stream:
                   return plistlib.load(stream)
-          app, widget = sys.argv[1], sys.argv[2]
+          app, widget, share = sys.argv[1:]
           def reasons(bundle):
               return {entry["NSPrivacyAccessedAPIType"]: set(entry["NSPrivacyAccessedAPITypeReasons"])
                       for entry in load(bundle + "/PrivacyInfo.xcprivacy")["NSPrivacyAccessedAPITypes"]}
@@ -148,10 +149,14 @@ jobs:
           assert {"CA92.1", "1C8F.1"} <= app_reasons["NSPrivacyAccessedAPICategoryUserDefaults"], app_reasons
           assert "35F9.1" in app_reasons["NSPrivacyAccessedAPICategorySystemBootTime"], app_reasons
           assert "1C8F.1" in widget_reasons["NSPrivacyAccessedAPICategoryUserDefaults"], widget_reasons
-          for bundle in (app, widget):
+          assert "35F9.1" in widget_reasons["NSPrivacyAccessedAPICategorySystemBootTime"], widget_reasons
+          assert "1C8F.1" in reasons(share)["NSPrivacyAccessedAPICategoryUserDefaults"]
+          share_extension = load(share + "/Info.plist")["NSExtension"]
+          assert share_extension["NSExtensionPointIdentifier"] == "com.apple.share-services"
+          for bundle in (app, widget, share):
               family = load(bundle + "/Info.plist").get("UIDeviceFamily")
               assert family == [1, 2], f"{bundle}: UIDeviceFamily {family}, expected [1, 2]"
-          print("Privacy manifests embedded in the app and the widget; both declare iPhone and iPad.")
+          print("Privacy manifests embedded in the app and extensions. All three declare iPhone and iPad.")
           PY
 
       - name: Boot a simulator, install and launch
@@ -209,7 +214,7 @@ jobs:
             tests=(testAuditWeekReview testAuditWeekAhead testAuditJourney testAuditRitualValidationError
                    testWeekReviewHoldResumesAndHandoffNeedsAnExplicitTap)
           elif [[ "$JOURNEYS" == v2-capture-audit ]]; then
-            tests=(testV2BaselineLifeNotesAndFocus testV2SyntheticLiveActivityRoute)
+            tests=(testV2QuickTimeCaptureAndPause testV2BaselineLifeNotesAndFocus testV2SyntheticLiveActivityRoute)
           else
             tests=(testLifeDeleteThroughDetailsRestoresExactAreaWithUndo
                    testLifeWeekToggleAndCalendarNavigatorAreReachable

@@ -8,7 +8,7 @@ import { buildWeekDocument, weekDocumentText } from "./week-document.ts";
 import { weekDocumentHTML } from "./native-v2-export.ts";
 import { dayMarks, monthGrid } from "./month.ts";
 import { activeDeletedTasks } from "./week-month-operations.ts";
-import { localCaptureRequest, type CaptureContext, type CaptureReceipt } from "./local-capture.ts";
+import { actualTimeCorrection, localCaptureRequest, type CaptureContext, type CaptureReceipt } from "./local-capture.ts";
 import { confirmCaptureMirror } from "./native-mirror.ts";
 import { isNativeApp } from "./native.ts";
 
@@ -162,6 +162,7 @@ const action = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("addTask"), roleId: id, text, life: z.boolean().optional() }),
   z.strictObject({ type: z.literal("captureContext") }),
   z.strictObject({ type: z.literal("saveLocalCapture"), capture: localCaptureRequest }),
+  z.strictObject({ type: z.literal("correctActualTime"), correction: actualTimeCorrection }),
   z.strictObject({ type: z.literal("addTaskForDay"), roleId: id, text, day, life: z.boolean().optional() }),
   z.strictObject({ type: z.literal("editTask"), roleId: id, taskId: id, text }),
   z.strictObject({ type: z.literal("toggleTask"), roleId: id, taskId: id }),
@@ -250,7 +251,7 @@ export function createNativeV2Dispatcher(sessionId: string, confirmCapture = (ke
     });
     if (disposed) return fail("closed-session");
     if (command.sessionId !== sessionId) return fail("stale-session");
-    if (command.action.type === "captureContext" || command.action.type === "saveLocalCapture") {
+    if (command.action.type === "captureContext" || command.action.type === "saveLocalCapture" || command.action.type === "correctActualTime") {
       // The capture UUID is durable. It is independent of a transient bridge request,
       // selected week and revision, which may all change before the inbox is drained.
       const state = useSpread.getState();
@@ -263,6 +264,15 @@ export function createNativeV2Dispatcher(sessionId: string, confirmCapture = (ke
         if (disposed || useSpread.getState().activeId !== state.activeId ||
             useSpread.getState().data.capture?.generation !== result.context.generation) return fail("stale-capture");
         return { requestId: command.requestId, ok: true, state: read(), captureContext: result.context };
+      }
+      if (command.action.type === "correctActualTime") {
+        const { correction } = command.action;
+        const result = state.correctActualTime(correction);
+        if ("error" in result) return fail(result.error);
+        if (!await confirmCapture(result.saved.key, result.saved.value)) return fail("capture-mirror-unavailable");
+        const latest = useSpread.getState();
+        if (disposed || latest.activeId !== state.activeId || latest.data.capture?.generation !== correction.generation) return fail("stale-capture");
+        return { requestId: command.requestId, ok: true, state: read() };
       }
       const capture = command.action.capture;
       const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(capture)));

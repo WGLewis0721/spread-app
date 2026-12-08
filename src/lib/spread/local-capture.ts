@@ -13,6 +13,17 @@ const actualDays = z.array(actualDay).min(1).max(8).refine((days) =>
   days.every((entry, index) => index === 0 || days[index - 1].day < entry.day) &&
   days.reduce((total, entry) => total + entry.seconds, 0) <= 7 * 86_400);
 
+const storedDays = z.array(actualDay.extend({
+  seconds: z.number().int().min(0).max(90_000), revision: z.number().int().nonnegative().optional(),
+})).min(1).max(8)
+  .refine((days) => days.every((entry, index) => index === 0 || days[index - 1].day < entry.day));
+
+export const actualTimeCorrection = z.strictObject({
+  id: identifier, generation: captureID, day, revision: z.number().int().nonnegative(),
+  fromSeconds: z.number().int().min(0).max(90_000), toSeconds: z.number().int().min(0).max(90_000),
+});
+export type ActualTimeCorrection = z.infer<typeof actualTimeCorrection>;
+
 export const localCaptureRequest = z.strictObject({
   version: z.literal(1),
   id: captureID,
@@ -46,7 +57,7 @@ const actual = z.strictObject({
   id: identifier,
   roleId: identifier,
   capturedAt: instant,
-  days: actualDays,
+  days: storedDays,
 });
 
 export const captureLedgerSchema = z.strictObject({
@@ -68,11 +79,12 @@ export type CaptureContext = {
   profileId: string;
   generation: string;
   week: string;
-  destinations: { id: string; name: string; actualSeconds: number; budgetSeconds: number }[];
+  destinations: { id: string; name: string; actualSeconds: number; budgetSeconds: number; placedSeconds: number }[];
+  history: { id: string; roleId: string; day: string; seconds: number; revision: number }[];
 };
 export type CaptureFailure =
   | "not-ready" | "stale-profile" | "stale-capture" | "no-role" | "request-id-reused"
-  | "save-failed" | "capture-mirror-unavailable" | "capture-unavailable";
+  | "save-failed" | "capture-mirror-unavailable" | "capture-unavailable" | "stale-time-entry";
 export type CaptureResult = { ok: true; receipt: CaptureReceipt } | { ok: false; error: CaptureFailure };
 
 export function newCaptureGeneration(previous?: CaptureLedger): CaptureLedger {

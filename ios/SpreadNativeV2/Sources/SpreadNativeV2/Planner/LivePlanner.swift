@@ -100,10 +100,24 @@ struct NativeWeekCopyPreview: Decodable {
     let tasks: Int
 }
 struct LiveCaptureContext: Decodable {
+    struct History: Decodable, Identifiable {
+        let roleId: String
+        let day: String
+        let seconds: Int
+        let revision: Int
+        let entryId: String
+        var id: String { entryId + "/" + day }
+
+        enum CodingKeys: String, CodingKey {
+            case entryId = "id"
+            case roleId, day, seconds, revision
+        }
+    }
     let profileId: String
     let generation: UUID
     let week: String
     let destinations: [SpreadCaptureDestinationSnapshot.Destination]
+    let history: [History]
 }
 
 struct LiveCaptureReceipt: Decodable {
@@ -304,6 +318,22 @@ struct HoursShortage: Equatable {
             await reconcileCaptures(showNames: showNames)
             return true
         } catch { return false }
+    }
+
+    func correctActualTime(_ row: LiveCaptureContext.History, from: Int, to: Int, revision: Int, context: LiveCaptureContext) async -> Bool {
+        let previous = tail
+        let task = Task { @MainActor in
+            _ = await previous?.value
+            guard let current = self.state, current.envelope.profileId == context.profileId,
+                  self.captureContext?.generation == context.generation else { return false }
+            let action: [String: Any] = ["type": "correctActualTime", "correction": [
+                "id": row.entryId, "day": row.day, "generation": context.generation.uuidString,
+                "revision": revision, "fromSeconds": from, "toSeconds": to,
+            ]]
+            return (try? await self.captureExchange(action, in: current).ok) == true
+        }
+        tail = task
+        return await task.value
     }
 
     private func captureExchange(_ action: [String: Any], in current: LiveState) async throws -> LiveReply {

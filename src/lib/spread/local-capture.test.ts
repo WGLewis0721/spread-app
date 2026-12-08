@@ -137,3 +137,23 @@ test("mirror read-back confirms the saved body and restore rotates its generatio
     assert.deepEqual(recovered.actualTime, expected.actualTime);
   } finally { router.dispose(); }
 });
+
+test("time correction can undo a zeroed day and stale edits cannot replay after Undo", async () => {
+  const { router, command, input, saved } = await setup();
+  try {
+    const day = "2026-12-08";
+    const capture = input({ type: "fixedTime", day, minutes: 15 });
+    const logged = await router.dispatch(command({ type: "saveLocalCapture", capture }));
+    assert.ok(logged.captureReceipt);
+    const correction = { id: logged.captureReceipt.effectId, generation: capture.generation, day,
+      fromSeconds: 900, toSeconds: 0, revision: 0 };
+    const send = (edit: typeof correction) => router.dispatch(command({ type: "correctActualTime", correction: edit }));
+    assert.equal((await send(correction)).ok, true);
+    assert.equal((await send(correction)).ok, true);
+    assert.equal(saved().capture!.actualTime[0].days[0].seconds, 0);
+    assert.equal((await send({ ...correction, fromSeconds: 0, toSeconds: 900, revision: 1 })).ok, true);
+    assert.equal((await send(correction)).error, "stale-time-entry");
+    assert.equal(saved().capture!.actualTime[0].days[0].seconds, 900);
+    assert.equal(saved().capture!.receipts.length, 1);
+  } finally { router.dispose(); }
+});

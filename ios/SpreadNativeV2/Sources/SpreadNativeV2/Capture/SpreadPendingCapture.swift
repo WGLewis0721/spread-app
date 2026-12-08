@@ -164,6 +164,7 @@ struct SpreadCaptureDestinationSnapshot: Codable, Equatable {
         let name: String
         let actualSeconds: Int
         let budgetSeconds: Int
+        let placedSeconds: Int
     }
 
     let profileId: String
@@ -188,7 +189,9 @@ struct SpreadCaptureDestinationSnapshot: Codable, Equatable {
     }
 
     static let widgetKind = "SpreadQuickTime"
-    private static let key = "spread.v2.capture.destinations"
+    private static var key: String {
+        "spread.v2.capture.destinations" + (auditToken.map { "." + $0.uuidString } ?? "")
+    }
     static func read() -> Self? {
         guard let bytes = shared?.data(forKey: key) else { return nil }
         return try? JSONDecoder().decode(Self.self, from: bytes)
@@ -200,9 +203,26 @@ struct SpreadCaptureDestinationSnapshot: Codable, Equatable {
         return true
     }
 
-    private static var shared: UserDefaults? { UserDefaults(suiteName: "group.com.graymatter.spread") }
+    private static var auditToken: UUID? {
+        #if DEBUG && os(iOS) && targetEnvironment(simulator)
+        guard ProcessInfo.processInfo.environment["SPREAD_RITUAL_AUDIT_FIXTURE"] != nil,
+              let token = ProcessInfo.processInfo.environment["SPREAD_V2_CAPTURE_AUDIT"] else { return nil }
+        return UUID(uuidString: token)
+        #else
+        return nil
+        #endif
+    }
+
+    private static var shared: UserDefaults? {
+        if auditToken != nil { return .standard }
+        return UserDefaults(suiteName: "group.com.graymatter.spread")
+    }
     static func inbox() throws -> SpreadPendingCaptureInbox {
         #if os(iOS)
+        if let auditToken {
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent("CaptureAudit-\(auditToken)", isDirectory: true)
+            return SpreadPendingCaptureInbox(directory: directory)
+        }
         guard let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.graymatter.spread") else {
             throw SpreadPendingCaptureInbox.Failure.unavailable
         }

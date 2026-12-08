@@ -3,7 +3,7 @@ import { collectFullPayload, fullBackupText, planRestoreAsNew, restoreCapacity, 
 import { isNativeApp, syncStatusBar } from "@/lib/spread/native";
 import { flushMirror, notifyStorageChanged, pinSnapshot } from "@/lib/spread/native-mirror";
 import { CURRENT_SCHEMA, readSchemaVersion, runMigrations } from "@/lib/spread/schema";
-import { newCaptureGeneration, rotateStoredCapture, type CaptureContext, type CaptureResult, type LocalCapture } from "./local-capture.ts";
+import { newCaptureGeneration, rotateStoredCapture, type ActualTimeCorrection, type CaptureContext, type CaptureFailure, type CaptureResult, type LocalCapture } from "./local-capture.ts";
 import { classifyStored } from "@/lib/spread/pristine";
 import { commitRestore, recoverRestore } from "@/lib/spread/restore-tx";
 import { planRollback } from "@/lib/spread/rollback";
@@ -122,6 +122,7 @@ type Store = {
   switchProfile: (id: string) => void;
   removeProfile: (id: string) => boolean;
   captureContext: () => { context: CaptureContext; saved: CaptureSave } | null;
+  correctActualTime: (correction: ActualTimeCorrection) => { error: CaptureFailure } | { saved: CaptureSave };
   saveLocalCapture: (command: LocalCapture, digest: string) => { result: CaptureResult; saved?: CaptureSave };
   moveWeek: (direction: -1 | 1 | "today") => void;
   openWeek: (key: string) => void;
@@ -683,11 +684,13 @@ export const useSpread = create<Store>((set, get) => ({
     const state = get();
     if (!captureProfileAvailable(state) || !state.activeId) return null;
     const capture = state.data.capture ?? newCaptureGeneration();
-    const saved = state.data.capture ? savedCaptureProfile() : writeCheckedProfile(set, { ...state.data, capture });
+    const current = savedCaptureProfile();
+    const data = state.data.capture ? state.data : { ...state.data, capture };
+    const saved = current?.value === JSON.stringify(data) ? current : writeCheckedProfile(set, data);
     if (!saved) return null;
     const thisWeek = weekKey();
     const nextWeek = shiftWeek(thisWeek, 1);
-    const boxes = ensureWeek({ ...state.data, currentWeek: thisWeek }).weeks[thisWeek].boxes;
+    const week = ensureWeek({ ...state.data, currentWeek: thisWeek }).weeks[thisWeek];
     const seconds = new Map<string, number>();
     for (const entry of capture.actualTime) {
       const total = entry.days.reduce((sum, day) =>
@@ -698,9 +701,33 @@ export const useSpread = create<Store>((set, get) => ({
       profileId: state.activeId, generation: capture.generation, week: thisWeek,
       destinations: state.data.hats.map(({ id, name }) => ({
         id, name, actualSeconds: seconds.get(id) ?? 0,
-        budgetSeconds: Math.round((boxes.find((box) => box.hatId === id)?.hours ?? 0) * 3600),
+        budgetSeconds: Math.round((week.boxes.find((box) => box.hatId === id)?.hours ?? 0) * 3600),
+        placedSeconds: Math.round(3600 * week.allocations.reduce((total, block) => total + (block.hatId === id ? block.hours : 0), 0)),
       })),
+      history: capture.actualTime.flatMap((entry) => entry.days.map((day) => ({
+        ...day, revision: day.revision ?? 0, id: entry.id, roleId: entry.roleId,
+      }))).filter((entry) => entry.seconds > 0 && entry.day >= shiftWeek(thisWeek, -25) && entry.day < nextWeek)
+        .sort((a, b) => b.day.localeCompare(a.day)).slice(0, 500),
     } };
+  },
+  correctActualTime: (correction) => {
+    const state = get();
+    const capture = state.data.capture;
+    if (!captureProfileAvailable(state)) return { error: "capture-unavailable" };
+    if (capture?.generation !== correction.generation) return { error: "stale-capture" };
+    const entry = capture.actualTime.find((item) => item.id === correction.id);
+    const previous = entry?.days.find((day) => day.day === correction.day);
+    if (!entry || !previous || !state.data.hats.some((role) => role.id === entry.roleId)) return { error: "stale-time-entry" };
+    const revision = previous.revision ?? 0;
+    const alreadyApplied = revision === correction.revision + 1 && previous.seconds === correction.toSeconds;
+    if (!alreadyApplied && (revision !== correction.revision || previous.seconds !== correction.fromSeconds)) return { error: "stale-time-entry" };
+    const updated = { ...entry, days: entry.days.map((day) => day === previous
+      ? { ...day, seconds: correction.toSeconds, revision: revision + 1 } : day) };
+    const data = alreadyApplied ? state.data : {
+      ...state.data, capture: { ...capture, actualTime: capture.actualTime.map((item) => item === entry ? updated : item) },
+    };
+    const saved = writeCheckedProfile(set, data);
+    return saved ? { saved } : { error: "save-failed" };
   },
   saveLocalCapture: (command, digest) => {
     const state = get();

@@ -17,7 +17,7 @@
 		CA1E0000000000000000000A = { isa = PBXBuildFile; fileRef = CA1E00000000000000000009; };
 		CA1E0000000000000000000B = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SpreadCalendarPayload.swift; path = ../SpreadNativeV2/Sources/SpreadNativeV2/Capture/SpreadCalendarPayload.swift; sourceTree = SOURCE_ROOT; };
 		CA1E0000000000000000000C = { isa = PBXBuildFile; fileRef = CA1E0000000000000000000B; };
-		CA1E0000000000000000000D = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SpreadPendingCapture.swift; path = ../SpreadNativeV2/Sources/SpreadNativeV2/Capture/SpreadPendingCapture.swift; sourceTree = SOURCE_ROOT; };
+		CA1E0000000000000000000D /* Shared pending capture */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SpreadPendingCapture.swift; path = ../SpreadNativeV2/Sources/SpreadNativeV2/Capture/SpreadPendingCapture.swift; sourceTree = SOURCE_ROOT; };
 		CA1E0000000000000000000E = { isa = PBXBuildFile; fileRef = CA1E0000000000000000000D; };
 		CA1E0000000000000000000F /* Calendar Share target */ = { isa = PBXNativeTarget; buildConfigurationList = CA1E00000000000000000010; buildPhases = (CA1E00000000000000000007, CA1E00000000000000000017,); buildRules = (); dependencies = (); name = SpreadCalendarShare; productName = SpreadCalendarShare; productReference = CA1E00000000000000000005; productType = "com.apple.product-type.app-extension"; };
 		CA1E00000000000000000010 = { isa = XCConfigurationList; buildConfigurations = (CA1E00000000000000000011, CA1E00000000000000000012,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
@@ -29,13 +29,13 @@
 		CA1E00000000000000000016 = { isa = PBXBuildFile; fileRef = CA1E00000000000000000015; };
 		CA1E00000000000000000017 = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (CA1E00000000000000000016,); runOnlyForDeploymentPostprocessing = 0; };
 		FACA00000000000000000040 /* Quick Time widget */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpreadQuickTimeWidget.swift; sourceTree = "<group>"; };
-		FACA00000000000000000041 = { isa = PBXBuildFile; fileRef = FACA00000000000000000040; };
+		FACA00000000000000000041 /* Quick Time widget in Sources */ = { isa = PBXBuildFile; fileRef = FACA00000000000000000040; };
 		FACA00000000000000000042 /* Quick Time intents */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SpreadQuickTimeIntents.swift; path = ../SpreadNativeV2/Sources/SpreadNativeV2/Capture/SpreadQuickTimeIntents.swift; sourceTree = SOURCE_ROOT; };
-		FACA00000000000000000043 = { isa = PBXBuildFile; fileRef = FACA00000000000000000042; };
+		FACA00000000000000000043 /* Quick Time intents in Sources */ = { isa = PBXBuildFile; fileRef = FACA00000000000000000042; };
 		FACA00000000000000000044 /* Quick Time session */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SpreadQuickTimeSession.swift; path = ../SpreadNativeV2/Sources/SpreadNativeV2/Capture/SpreadQuickTimeSession.swift; sourceTree = SOURCE_ROOT; };
-		FACA00000000000000000045 = { isa = PBXBuildFile; fileRef = FACA00000000000000000044; };
+		FACA00000000000000000045 /* Quick Time session in Sources */ = { isa = PBXBuildFile; fileRef = FACA00000000000000000044; };
 		FACA00000000000000000046 /* Timekeeping math */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SpreadTimekeepingMath.swift; path = ../SpreadNativeV2/Sources/SpreadNativeV2/Capture/SpreadTimekeepingMath.swift; sourceTree = SOURCE_ROOT; };
-		FACA00000000000000000047 = { isa = PBXBuildFile; fileRef = FACA00000000000000000046; };
+		FACA00000000000000000047 /* Timekeeping math in Sources */ = { isa = PBXBuildFile; fileRef = FACA00000000000000000046; };
 		FACA00000000000000000048 /* Shared pending capture */ = { isa = PBXBuildFile; fileRef = CA1E0000000000000000000D; };
 		FACA00000000000000000036 /* Capture Probe Widget Swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpreadCaptureProbeWidget.swift; sourceTree = "<group>"; };
 		FACA00000000000000000037 /* Capture Probe Widget in Sources */ = { isa = PBXBuildFile; fileRef = FACA00000000000000000036; };

@@ -10,8 +10,9 @@
  * Two files are written in turn, so an interrupted write can never take out the only good copy.
  */
 import { STORE_KEY } from "./model.ts";
-import { rotateStoredCapture } from "./local-capture.ts";
+import { CAPTURE_STORAGE_SCHEMA, rotateStoredCapture } from "./local-capture.ts";
 import { PROFILES_KEY } from "./profiles.ts";
+import { SCHEMA_KEY } from "./schema.ts";
 
 export const MIRROR_VERSION = 1;
 
@@ -161,6 +162,12 @@ export async function restoreIfEmpty(
   if (newest) observed?.(newest);
   if (!newest || hasPlannerData(storage) || cancelled()) return { restored: false, seq };
   const entries = { ...newest.entries };
+  const version = entries[SCHEMA_KEY];
+  if (version !== undefined && Number(version) >= CAPTURE_STORAGE_SCHEMA) {
+    // Refuse recovery of newer profile bodies unless their downgrade guard is in place.
+    if (restoreEntries(storage, { [SCHEMA_KEY]: version }) !== 0) return { restored: false, seq };
+    delete entries[SCHEMA_KEY];
+  }
   for (const [key, value] of Object.entries(entries)) {
     if (key !== STORE_KEY && !key.startsWith(`${STORE_KEY}.`)) continue;
     // Older mirror bytes may have omitted a later receipt. Keep recovered data but revoke

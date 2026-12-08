@@ -1,5 +1,6 @@
 #if os(iOS)
 import SwiftUI
+import UIKit
 
 /// The native planner shell. SwiftUI owns every visible pixel; the WebKit planner stays headless and is the
 /// only writer (every change is an awaited intent through `LivePlanner.send`).

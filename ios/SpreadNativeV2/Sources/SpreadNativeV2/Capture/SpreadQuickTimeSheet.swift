@@ -10,6 +10,19 @@ struct SpreadQuickTimeSheet: View {
     @State private var notice: String?
     @State private var acting = false
     @State private var discard: SpreadPendingCapture?
+    @State private var editing: LiveCaptureContext.History?
+    @State private var undo: Correction?
+
+    private struct Correction {
+        let row: LiveCaptureContext.History
+        let toSeconds: Int
+        let context: LiveCaptureContext
+    }
+
+    init(planner: LivePlanner, area: String = "") {
+        self.planner = planner
+        _area = State(initialValue: area)
+    }
 
     private var destinations: [SpreadCaptureDestinationSnapshot.Destination] { planner.captureContext?.destinations ?? [] }
     private var published: SpreadCaptureDestinationSnapshot? { SpreadCaptureDestinationSnapshot.read() }
@@ -19,7 +32,10 @@ struct SpreadQuickTimeSheet: View {
             Form {
                 if let notice { Section { Text(notice).accessibilityAddTraits(.updatesFrequently) } }
                 if let session { sessionSection(session) }
-                if !destinations.isEmpty { timeSection }
+                if !destinations.isEmpty {
+                    timeSection
+                    history
+                }
                 Section("Pending captures") {
                     if !planner.captureInboxAvailable {
                         Text("Shared capture storage is unavailable.").foregroundStyle(.secondary)
@@ -39,6 +55,17 @@ struct SpreadQuickTimeSheet: View {
             .disabled(acting)
         }
         .task { await reload() }
+        .sheet(item: $editing) { row in
+            TimeCorrectionSheet(row: row) { seconds in
+                guard let context = planner.captureContext else { return false }
+                let corrected = await planner.correctActualTime(row, from: row.seconds, to: seconds, revision: row.revision, context: context)
+                if corrected {
+                    undo = Correction(row: row, toSeconds: seconds, context: context)
+                    await reload()
+                }
+                return corrected
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: SpreadQuickTime.changed)) { _ in readSession() }
         .confirmationDialog("Remove pending capture?", isPresented: Binding(get: { discard != nil }, set: { if !$0 { discard = nil } })) {
             Button("Remove from inbox", role: .destructive) {
@@ -55,13 +82,20 @@ struct SpreadQuickTimeSheet: View {
             Picker("Life area", selection: $area) {
                 Text("Choose an area").tag("")
                 ForEach(destinations) { destination in Text(destination.name).tag(destination.id) }
-            }.frame(minHeight: 44)
+            }
+            .pickerStyle(.navigationLink)
+            .frame(minHeight: 44)
+            .accessibilityIdentifier("quick-time-area")
             if let destination = destinations.first(where: { $0.id == area }) {
                 let balance = destination.budgetSeconds - destination.actualSeconds
+                let toPlace = destination.budgetSeconds - destination.placedSeconds
                 LabeledContent("Actual time", value: SpreadQuickTime.duration(destination.actualSeconds))
                 LabeledContent(balance < 0 ? "Over budget" : "Left to spend", value: SpreadQuickTime.duration(balance))
+                LabeledContent(toPlace < 0 ? "Placed over budget" : "Left to place", value: SpreadQuickTime.duration(toPlace))
                 ForEach([15, 30, 60], id: \.self) { minutes in
-                    Button("Log \(minutes) minutes") { log(minutes, in: destination) }.frame(minHeight: 44)
+                    Button("Log \(minutes) minutes") { log(minutes, in: destination) }
+                        .frame(minHeight: 44)
+                        .accessibilityIdentifier("quick-time-log-\(minutes)")
                 }
                 if session == nil {
                     Button("Start tracking") {
@@ -73,8 +107,31 @@ struct SpreadQuickTimeSheet: View {
                             await SpreadQuickTimeActivities.update(started, context: published, start: true)
                             SpreadQuickTime.refresh()
                         }
-                    }.frame(minHeight: 44)
+                    }.frame(minHeight: 44).accessibilityIdentifier("quick-time-start")
                 }
+            }
+        }
+    }
+
+    private var history: some View {
+        let entries = (planner.captureContext?.history ?? []).filter { $0.roleId == area }
+        return Section("Recent actual time") {
+            if let undo {
+                Button("Undo time correction") {
+                    perform {
+                        let confirmed = await planner.correctActualTime(undo.row, from: undo.toSeconds, to: undo.row.seconds,
+                            revision: undo.row.revision + 1, context: undo.context)
+                        if confirmed { self.undo = nil; await reload() }
+                        else { notice = "The correction couldn’t be undone. Check the latest entry and try again." }
+                    }
+                }.frame(minHeight: 44)
+            }
+            if !area.isEmpty, entries.isEmpty { Text("No time logged yet.").foregroundStyle(.secondary) }
+            ForEach(entries) { entry in
+                Button { editing = entry } label: {
+                    LabeledContent(entry.day, value: SpreadQuickTime.duration(entry.seconds))
+                        .frame(minHeight: 44)
+                }.accessibilityHint("Edit logged time")
             }
         }
     }
@@ -146,7 +203,7 @@ struct SpreadQuickTimeSheet: View {
                 SpreadQuickTime.refresh()
                 await reload()
             }
-        }.frame(minHeight: 44)
+        }.frame(minHeight: 44).accessibilityIdentifier("quick-time-\(change.rawValue)")
     }
 
     private func perform(_ action: @escaping @MainActor () async throws -> Void) {
@@ -172,6 +229,51 @@ struct SpreadQuickTimeSheet: View {
             return
         }
         session = try? SpreadQuickTimeSessionStore(inbox: inbox).read(profile)
+    }
+}
+
+private struct TimeCorrectionSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let row: LiveCaptureContext.History
+    let save: (Int) async -> Bool
+    @State private var seconds: String
+    @State private var failed = false
+    @State private var saving = false
+
+    init(row: LiveCaptureContext.History, save: @escaping (Int) async -> Bool) {
+        self.row = row
+        self.save = save
+        _seconds = State(initialValue: String(row.seconds))
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                LabeledContent("Day", value: row.day)
+                TextField("Actual seconds", text: $seconds)
+                    .keyboardType(.numberPad).frame(minHeight: 44)
+                if failed { Text("The correction couldn’t be confirmed. Check the entry or retry.") }
+            }
+            .scrollContentBackground(.hidden)
+            .background(LifePalette.canvas)
+            .navigationTitle("Edit actual time")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.frame(minHeight: 44) }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        guard let value = Int(seconds), (0...90_000).contains(value) else { return }
+                        saving = true
+                        Task { @MainActor in
+                            let confirmed = await save(value)
+                            saving = false
+                            if confirmed { dismiss() } else { failed = true }
+                        }
+                    }.frame(minHeight: 44)
+                        .disabled(saving || Int(seconds).map { !(0...90_000).contains($0) || $0 == row.seconds } != false)
+                }
+            }
+        }.interactiveDismissDisabled(saving)
     }
 }
 #endif
