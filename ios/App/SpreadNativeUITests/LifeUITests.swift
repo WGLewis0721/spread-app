@@ -120,6 +120,38 @@ final class LifeUITests: XCTestCase {
         try app.performAccessibilityAudit(for: [.hitRegion, .clippedText])
     }
 
+    func testAuditGuideAtLargestText() throws {
+        launchEmptyFirstWeek(forceWelcome: true, largestText: true)
+        assertFirstWeekPrompt("Make room for what matters.")
+        let action = app.buttons["life-first-week-action"]
+        let skip = app.buttons["life-first-week-skip"]
+        XCTAssertGreaterThanOrEqual(action.frame.height, 44)
+        XCTAssertGreaterThanOrEqual(skip.frame.height, 44)
+        waitUntilHittable(action)
+        waitUntilHittable(skip)
+        capture("accessibility-first-week-largest-text")
+        try app.performAccessibilityAudit(for: [.hitRegion, .clippedText])
+    }
+
+    func testAuditRitualEntryScreens() throws {
+        for (route, screenshot) in [("more-week-in-review", "review"),
+                                    ("more-week-ahead", "ahead"), ("more-your-journey", "journey")] {
+            startLife(ritualFixture: true)
+            app.buttons["life-more"].tap()
+            let destination = app.buttons[route]
+            revealFirstWeekControl(destination)
+            destination.tap()
+            if route == "more-week-in-review" {
+                waitUntilHittable(app.buttons["week-review-continue"])
+            } else {
+                let title = route == "more-week-ahead" ? "Week Ahead" : "Your Journey"
+                XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 10))
+            }
+            capture("accessibility-ritual-" + screenshot)
+            try app.performAccessibilityAudit(for: [.hitRegion, .clippedText])
+        }
+    }
+
     func testAuditPlannerScreens() {
         startLife()
         let week = app.buttons["life-nav-week"]
@@ -548,9 +580,12 @@ final class LifeUITests: XCTestCase {
         XCTAssertEqual(matchingCards.count, 1)
     }
 
-    private func launchEmptyFirstWeek(forceWelcome: Bool, failedSave: String? = nil) {
+    private func launchEmptyFirstWeek(forceWelcome: Bool, failedSave: String? = nil, largestText: Bool = false) {
         app.launchArguments = ["-SpreadPauseReviewForAudit"]
         if forceWelcome { app.launchArguments += ["-SpreadResetFirstWeekGuide"] }
+        if largestText {
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        }
         if let failedSave { app.launchArguments += ["-SpreadFailSaveMarker", failedSave] }
         app.launchEnvironment = ["SPREAD_RITUAL_AUDIT_FIXTURE":
             #"{"currentWeek":"2026-11-16","hats":[],"weeks":{"2026-11-16":{"boxes":[],"allocations":[]}}}"#]

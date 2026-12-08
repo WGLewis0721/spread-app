@@ -185,7 +185,8 @@ jobs:
             tests=(testLifeDeleteThroughDetailsRestoresExactAreaWithUndo
                    testCapacityUsesRealStoreAndSurvivesRelaunch)
           elif [[ "$JOURNEYS" == accessibility ]]; then
-            tests=(testAuditActiveLifeControls testAuditWeeklyTimeAndTaskNotebook testAuditMoreAndFocusTimer)
+            tests=(testAuditActiveLifeControls testAuditWeeklyTimeAndTaskNotebook testAuditMoreAndFocusTimer
+                   testAuditGuideAtLargestText testAuditRitualEntryScreens)
           elif [[ "$JOURNEYS" == first-week ]]; then
             tests=(testFreshLifeGuideCanBeSkippedAndReopenedFromMore
                    testFirstWeekGuideBuildsARealPlan testFirstWeekFailedSaveLeavesDraftAndStepAvailable)
