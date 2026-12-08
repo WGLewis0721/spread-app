@@ -13,6 +13,7 @@
  * - A copy of the pre-migration planner is handed to `snapshot` before any step runs.
  */
 import { collectEntries, hasPlannerData, type KeyStore } from "./native-mirror.ts";
+import { CAPTURE_STORAGE_SCHEMA } from "./local-capture.ts";
 
 export const SCHEMA_KEY = "spread.schema";
 
@@ -26,8 +27,9 @@ export const SCHEMA_KEY = "spread.schema";
  *    No bulk rewrite. Schema 3 binaries must lock writes rather than drop unfamiliar fields.
  * 5: optional recurring budgets and generated-week provenance. Older builds lock
  *    writes to avoid dropping the schedule on downgrade. No bulk rewrite.
+ * 6: optional local capture receipts and actual-time records. No bulk rewrite.
  */
-export const CURRENT_SCHEMA = 5;
+export const CURRENT_SCHEMA = CAPTURE_STORAGE_SCHEMA;
 
 export type SchemaStorage = KeyStore & { removeItem?(key: string): void };
 
@@ -47,6 +49,7 @@ export const STEPS: MigrationStep[] = [
   // 3 -> 4 protects the new optional native Life data from older normalizers.
   { from: 3, run: () => undefined },
   { from: 4, run: () => undefined },
+  { from: 5, run: () => undefined },
 ];
 
 export type SchemaOutcome =

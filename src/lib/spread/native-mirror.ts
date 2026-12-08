@@ -10,6 +10,7 @@
  * Two files are written in turn, so an interrupted write can never take out the only good copy.
  */
 import { STORE_KEY } from "./model.ts";
+import { rotateStoredCapture } from "./local-capture.ts";
 import { PROFILES_KEY } from "./profiles.ts";
 
 export const MIRROR_VERSION = 1;
@@ -159,7 +160,15 @@ export async function restoreIfEmpty(
   const seq = newest?.seq ?? 0;
   if (newest) observed?.(newest);
   if (!newest || hasPlannerData(storage) || cancelled()) return { restored: false, seq };
-  restoreEntries(storage, newest.entries);
+  const entries = { ...newest.entries };
+  for (const [key, value] of Object.entries(entries)) {
+    if (key !== STORE_KEY && !key.startsWith(`${STORE_KEY}.`)) continue;
+    // Older mirror bytes may have omitted a later receipt. Keep recovered data but revoke
+    // the old capture tokens before the planner can accept another request.
+    try { entries[key] = rotateStoredCapture(value); }
+    catch { /* Preserve unreadable raw data for the existing on-device recovery flow. */ }
+  }
+  restoreEntries(storage, entries);
   return { restored: hasPlannerData(storage), seq };
 }
 
@@ -168,6 +177,8 @@ export type MirrorWriter = {
   schedule(): void;
   /** Write now (the app is going to the background). Resolves when the write has settled. */
   flush(): Promise<void>;
+  /** Verify the exact checked profile snapshot in the next slot before acknowledging capture. */
+  confirm(key: string, value: string): Promise<boolean>;
 };
 
 export function createMirrorWriter(
@@ -182,21 +193,31 @@ export function createMirrorWriter(
   let timer: ReturnType<typeof setTimeout> | null = null;
   let chain: Promise<void> = Promise.resolve();
 
-  function run(): Promise<void> {
-    chain = chain.then(async () => {
-      if (!dirty) return;
-      dirty = false;
-      // Never replace a good snapshot with one that holds no planner data.
-      if (!hasPlannerData(storage)) return;
-      seq += 1;
-      const text = JSON.stringify(buildEnvelope(storage, seq, now()));
+  function run(expected?: { key: string; value: string }): Promise<boolean> {
+    const operation = chain.then(async () => {
+      if (!dirty && !expected) return true;
       try {
-        await adapter.write(seq % 2 === 0 ? "a" : "b", text);
+        // Never replace a good snapshot with one that holds no planner data.
+        if (!hasPlannerData(storage)) return false;
+        const snapshot = buildEnvelope(storage, seq + 1, now());
+        if (expected && snapshot.entries[expected.key] !== expected.value) return false;
+        dirty = false;
+        const slot = snapshot.seq % 2 === 0 ? "a" : "b";
+        const text = JSON.stringify(snapshot);
+        await adapter.write(slot, text);
+        if (expected && await adapter.read(slot) !== text) {
+          dirty = true;
+          return false;
+        }
+        seq = snapshot.seq;
+        return true;
       } catch {
         dirty = true;
+        return false;
       }
     });
-    return chain;
+    chain = operation.then(() => undefined);
+    return operation;
   }
 
   return {
@@ -213,7 +234,10 @@ export function createMirrorWriter(
         clearTimeout(timer);
         timer = null;
       }
-      return run();
+      return run().then(() => undefined);
+    },
+    confirm(key, value) {
+      return run({ key, value });
     },
   };
 }
@@ -248,6 +272,10 @@ export function notifyStorageChanged() {
 /** Called when the app is going to the background. */
 export function flushMirror() {
   if (writer) void writer.flush();
+}
+
+export async function confirmCaptureMirror(key: string, value: string): Promise<boolean> {
+  return writer ? writer.confirm(key, value) : false;
 }
 
 async function filesystemAdapter(): Promise<MirrorAdapter> {

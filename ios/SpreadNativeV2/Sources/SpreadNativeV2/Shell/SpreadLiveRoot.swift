@@ -73,6 +73,14 @@ public struct SpreadLiveRoot: View {
                 }
             }
         }
+        .task(id: CaptureRefresh(revision: planner.state?.revision, active: scenePhase == .active, showNames: showNamesOutsideApp)) {
+            guard scenePhase == .active, planner.state != nil else { return }
+            await planner.reconcileCaptures(showNames: showNamesOutsideApp)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+            guard scenePhase == .active else { return }
+            Task { await planner.reconcileCaptures(showNames: showNamesOutsideApp) }
+        }
         .onChange(of: showNamesOutsideApp) { _, _ in
             SpreadFocusPreferences.publishFromApp()
             // Block labels and the focus title are written with the names setting, so write them again now.
@@ -134,6 +142,12 @@ public struct SpreadLiveRoot: View {
         }) { presentation in
             WhatsNewSheet(current: presentation.notes)
         }
+    }
+
+    private struct CaptureRefresh: Equatable {
+        let revision: Int?
+        let active: Bool
+        let showNames: Bool
     }
 
     private var errorShown: Binding<Bool> {
