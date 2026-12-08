@@ -17,7 +17,7 @@ on:
       journeys:
         description: Simulator test selection
         type: choice
-        options: [regression, visual-audit]
+        options: [regression, visual-audit, durability, first-week]
         default: regression
       appearance:
         description: Simulator appearance
@@ -172,7 +172,7 @@ jobs:
       - name: Simulator journeys for Life
         id: journeys
         if: ${{ steps.launch.outcome == 'success' }}
-        continue-on-error: ${{ inputs.journeys != 'visual-audit' }}
+        continue-on-error: ${{ inputs.journeys == 'regression' || !inputs.journeys }}
         env:
           JOURNEYS: ${{ inputs.journeys || 'regression' }}
         run: |
@@ -181,6 +181,12 @@ jobs:
           if [[ "$JOURNEYS" == visual-audit ]]; then
             tests=(testAuditWeekReview testAuditWeekAhead testAuditJourney testAuditRitualValidationError
                    testWeekReviewHoldResumesAndHandoffNeedsAnExplicitTap)
+          elif [[ "$JOURNEYS" == durability ]]; then
+            tests=(testLifeDeleteThroughDetailsRestoresExactAreaWithUndo
+                   testCapacityUsesRealStoreAndSurvivesRelaunch)
+          elif [[ "$JOURNEYS" == first-week ]]; then
+            tests=(testFreshLifeGuideCanBeSkippedAndReopenedFromMore
+                   testFirstWeekGuideBuildsARealPlan testFirstWeekFailedSaveLeavesDraftAndStepAvailable)
           else
             tests=(testLifeDeleteThroughDetailsRestoresExactAreaWithUndo
                    testLifeWeekToggleAndCalendarNavigatorAreReachable
