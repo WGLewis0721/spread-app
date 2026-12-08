@@ -64,6 +64,7 @@ struct LifeRoot: View {
     @State private var weekTick = 0
     @State private var historyVisible = false
     @State private var showFocusTimer = false
+    @State private var showTodayReminder = false
     @State private var preferredFocusRoleId: String?
     @State private var checkedFirstWeekOffer = false
     @State private var firstWeekScope: FirstWeekScope?
@@ -221,9 +222,13 @@ struct LifeRoot: View {
         .task(id: planner.snapshot != nil) {
             if planner.snapshot != nil {
                 openTodayFromWidgetIfNeeded()
+                openTodayReminderIfNeeded()
                 openFocusFromActivityIfNeeded()
                 openLifeCardFromWidgetIfNeeded()
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("SpreadOpenTodayReminder"))) { _ in
+            openTodayReminderIfNeeded()
         }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("SpreadOpenToday"))) { _ in
             openTodayFromWidgetIfNeeded()
@@ -266,6 +271,10 @@ struct LifeRoot: View {
             if !open { openerFocused = true }
         }
         .onChange(of: weekTick) { _, _ in LifeFeedback.selection() }
+        .sheet(isPresented: $showTodayReminder) {
+            LifeTodayReminderSheet(planner: planner)
+                .preferredColorScheme(colorScheme)
+        }
         .sheet(isPresented: $showFocusTimer) {
             if let snapshot = planner.snapshot, let profileId = planner.state?.envelope.profileId {
                 SpreadFocusTimerSheet(timer: focusTimer, profileId: profileId,
@@ -1111,6 +1120,13 @@ struct LifeRoot: View {
         // A card that was deleted, or that belongs to another profile, simply opens Life.
         guard snapshot.roles.contains(where: { $0.id == id }) else { return }
         withAnimation(reduceMotion ? nil : SpreadTactile.walletFocus) { focusedRole = id }
+    }
+
+    private func openTodayReminderIfNeeded() {
+        guard UserDefaults.standard.bool(forKey: "native.notification.openToday"),
+              planner.snapshot != nil else { return }
+        UserDefaults.standard.removeObject(forKey: "native.notification.openToday")
+        showTodayReminder = true
     }
 
     private func openTodayFromWidgetIfNeeded() {

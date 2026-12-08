@@ -20,7 +20,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
         let identifier = response.notification.request.identifier
         Task { @MainActor in
             switch identifier {
-            case "spread.daily.planning": SceneDelegate.requestToday()
+            case "spread.daily.planning": SceneDelegate.requestTodayReminder()
             case "spread.focus.finished": SceneDelegate.requestFocus()
             default: break
             }

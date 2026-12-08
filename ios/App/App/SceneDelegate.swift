@@ -38,6 +38,12 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     @MainActor
+    static func requestTodayReminder() {
+        UserDefaults.standard.set(true, forKey: "native.notification.openToday")
+        NotificationCenter.default.post(name: Notification.Name("SpreadOpenTodayReminder"), object: nil)
+    }
+
+    @MainActor
     static func requestFocus() {
         UserDefaults.standard.set(true, forKey: "native.widget.openFocus")
         NotificationCenter.default.post(name: Notification.Name("SpreadOpenFocus"), object: nil)

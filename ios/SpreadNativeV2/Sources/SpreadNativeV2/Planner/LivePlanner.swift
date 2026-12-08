@@ -116,6 +116,7 @@ struct LiveReply: Decodable {
     let rollover: String?
     let exported: NativeExport?
     let monthMarks: [String: NativeDayMark]?
+    let todayWeek: PlannerSnapshot?
     let deletedTasks: [NativeDeletedTask]?
     let overdueTasks: [NativeOverdueTask]?
     let bulkPreview: [NativeBulkPreview]?
@@ -339,6 +340,16 @@ struct HoursShortage: Equatable {
               state?.envelope.profileId == current.envelope.profileId else { return nil }
         return reply
     }
+    func readTodayWeek() async -> PlannerSnapshot? {
+        guard let origin = state else { return nil }
+        let reply = await readWeekFeature(["type": "readTodayWeek"])
+        guard state?.sessionId == origin.sessionId,
+              state?.revision == origin.revision,
+              state?.envelope.profileId == origin.envelope.profileId,
+              reply?.todayWeek?.weekKey == PlannerDates.currentWeekKey() else { return nil }
+        return reply?.todayWeek
+    }
+
     func previewRecurringPlan(_ action: [String: Any]) async -> NativeRecurringPreview? {
         let origin = state
         var query = action

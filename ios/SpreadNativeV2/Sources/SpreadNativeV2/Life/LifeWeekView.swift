@@ -430,4 +430,66 @@ struct LifeWeekView: View {
         }
     }
 }
+/// The reminder opens the current day without changing the planner's open week.
+struct LifeTodayReminderSheet: View {
+    @ObservedObject var planner: LivePlanner
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var snapshot: PlannerSnapshot?
+    @State private var loading = true
+    @State private var retry = 0
+
+    private var day: String { PlannerDates.localISO() }
+    private var readID: String {
+        let state = planner.state
+        return "\(state?.sessionId ?? "")|\(state?.envelope.profileId ?? "")|\(state?.revision ?? 0)|\(day)|\(retry)"
+    }
+
+    var body: some View {
+        SpreadSheetStack(canvas: LifePalette.canvas) {
+            List {
+                if let snapshot, snapshot.weekKey == PlannerDates.currentWeekKey() {
+                    let roles = LifeCalendarRules.dailyRoles(snapshot, day: day)
+                    if roles.isEmpty { Text("No hours are placed on today.") }
+                    ForEach(roles) { role in
+                        let hours = snapshot.allocations.filter { $0.roleId == role.id && $0.day == day }
+                            .reduce(0) { $0 + $1.hours }
+                        Section {
+                            Text(SpreadHours.spoken(hours) + " planned")
+                            ForEach(LifeCalendarRules.dailyTasks(snapshot, day: day, roleId: role.id)) { task in
+                                Label(task.text, systemImage: task.done ? "checkmark.circle" : "circle")
+                                    .accessibilityValue(task.done ? "Completed" : "Open")
+                            }
+                        } header: {
+                            Text(role.name)
+                        }
+                    }
+                } else if loading {
+                    ProgressView("Opening today’s plan…")
+                } else {
+                    Text("Today’s plan couldn’t be opened.")
+                    Button("Retry") { retry += 1 }
+                }
+            }
+            .spreadListSurface()
+            .navigationTitle("Today")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }.frame(minHeight: Spread.minimumTarget)
+                }
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in if phase == .active { retry += 1 } }
+        .task(id: readID) {
+            let origin = readID
+            snapshot = nil
+            loading = true
+            let result = await planner.readTodayWeek()
+            guard !Task.isCancelled, readID == origin else { return }
+            snapshot = result
+            loading = false
+        }
+    }
+}
 #endif
