@@ -27,6 +27,33 @@ final class SpreadAlertQueue {
     }
 }
 
+/// Persistent identifiers preserve the original daily reminder across app updates.
+public enum SpreadDailyRitual: String, CaseIterable, Identifiable {
+    case morning = "spread.daily.planning"
+    case evening = "spread.daily.reflection"
+
+    public var id: String { rawValue }
+    static let enabledKey = "native.reminder.enabled"
+
+    var hourKey: String { self == .morning ? "native.reminder.hour" : "native.reminder.evening.hour" }
+    var minuteKey: String { self == .morning ? "native.reminder.minute" : "native.reminder.evening.minute" }
+    var defaultHour: Int { self == .morning ? 9 : 21 }
+    var title: String { self == .morning ? "Today’s Plan" : "Evening Reflection" }
+    var message: String {
+        switch self {
+        case .morning: return "Take a moment to review the time and tasks you planned for today."
+        case .evening: return "Look back on today and make room for what matters tomorrow."
+        }
+    }
+
+    func time(in defaults: UserDefaults) -> DateComponents {
+        let hour = defaults.object(forKey: hourKey) as? Int ?? defaultHour
+        let minute = defaults.integer(forKey: minuteKey)
+        return DateComponents(hour: (0...23).contains(hour) ? hour : defaultHour,
+                              minute: (0...59).contains(minute) ? minute : 0)
+    }
+}
+
 #if os(iOS)
 import OSLog
 import UserNotifications
@@ -35,7 +62,7 @@ import UserNotifications
 @MainActor
 enum SpreadLocalAlerts {
     static let focusId = "spread.focus.finished"
-    static let dailyId = "spread.daily.planning"
+    static let dailyResultChanged = Notification.Name("SpreadDailyRitualResultChanged")
     static let focusResultChanged = Notification.Name("SpreadFocusAlertResultChanged")
     private static let focus = SpreadAlertQueue()
     private static let daily = SpreadAlertQueue()
@@ -105,48 +132,71 @@ enum SpreadLocalAlerts {
         return "Your focus session has ended. Open Spread to review your plan."
     }
 
-    static func cancelFocus() { cancel(focusId, on: focus) }
-    static func cancelDailyReminder() { cancel(dailyId, on: daily) }
+    static func cancelFocus() { cancel([focusId], on: focus) }
+    static func cancelDailyRituals() { cancel(SpreadDailyRitual.allCases.map(\.id), on: daily) }
 
-    private static func cancel(_ id: String, on queue: SpreadAlertQueue) {
+    private static func cancel(_ ids: [String], on queue: SpreadAlertQueue) {
         let center = UNUserNotificationCenter.current()
-        center.removePendingNotificationRequests(withIdentifiers: [id])
+        center.removePendingNotificationRequests(withIdentifiers: ids)
         queue.submit { _ in
-            center.removePendingNotificationRequests(withIdentifiers: [id])
+            center.removePendingNotificationRequests(withIdentifiers: ids)
             return .inactive
         }
     }
 
-    static func scheduleDailyReminder(hour: Int, minute: Int, prompt: Bool)
-        -> Task<SpreadAlertOutcome, Never> {
+    @discardableResult
+    static func scheduleDailyRituals(prompt: Bool = false) -> Task<SpreadAlertOutcome, Never> {
         daily.submit { isLatest in
+            let defaults = UserDefaults.standard
+            let rituals = SpreadDailyRitual.allCases
+            let times = rituals.map { $0.time(in: defaults) }
             func stillCurrent() -> Bool {
-                let settings = UserDefaults.standard
-                return isLatest() && settings.bool(forKey: "native.reminder.enabled")
-                    && (settings.object(forKey: "native.reminder.hour") as? Int ?? 8) == hour
-                    && settings.integer(forKey: "native.reminder.minute") == minute
+                isLatest() && defaults.bool(forKey: SpreadDailyRitual.enabledKey)
+                    && rituals.map { $0.time(in: defaults) } == times
             }
-            guard (0...23).contains(hour), (0...59).contains(minute) else { return .failed }
+            func report(_ outcome: SpreadAlertOutcome) -> SpreadAlertOutcome {
+                guard stillCurrent() else { return .stale }
+                log.info("Daily rituals: \(outcome.rawValue, privacy: .public)")
+                NotificationCenter.default.post(name: dailyResultChanged, object: outcome)
+                return outcome
+            }
+
             guard stillCurrent() else { return .stale }
             let permission = await authorization(prompt: prompt)
             guard stillCurrent() else { return .stale }
-            guard permission == .authorized || permission == .provisional else { return permission }
-            let content = UNMutableNotificationContent()
-            content.title = "Today"
-            content.body = "Your hours are ready. View today's plan."
-            content.userInfo = ["destination": "today"]
-            content.sound = .default
-            var components = DateComponents()
-            components.hour = hour
-            components.minute = minute
-            let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: true)
-            if let next = trigger.nextTriggerDate() {
-                log.debug("Daily request next trigger: \(next.timeIntervalSince1970, privacy: .private)")
+            let center = UNUserNotificationCenter.current()
+            let ids = rituals.map(\.id)
+            guard permission == .authorized || permission == .provisional else {
+                center.removePendingNotificationRequests(withIdentifiers: ids)
+                return report(permission)
             }
-            let outcome = await add(UNNotificationRequest(identifier: dailyId, content: content, trigger: trigger),
-                                    permission: permission, stillCurrent: stillCurrent)
-            log.info("Daily reminder: \(outcome.rawValue, privacy: .public)")
-            return outcome
+            let pending = await center.pendingNotificationRequests()
+            guard stillCurrent() else { return .stale }
+            for (ritual, time) in zip(rituals, times) {
+                if pending.contains(where: { request in
+                    guard request.identifier == ritual.id, request.content.title == ritual.title,
+                          request.content.body == ritual.message,
+                          let trigger = request.trigger as? UNCalendarNotificationTrigger else { return false }
+                    return trigger.repeats && trigger.dateComponents == time
+                }) { continue }
+
+                let content = UNMutableNotificationContent()
+                content.title = ritual.title
+                content.body = ritual.message
+                content.sound = .default
+                // Hour and minute only: repeat at this local wall-clock time.
+                let trigger = UNCalendarNotificationTrigger(dateMatching: time, repeats: true)
+                if let next = trigger.nextTriggerDate() {
+                    log.debug("Ritual next trigger: \(next.timeIntervalSince1970, privacy: .private)")
+                }
+                let outcome = await add(UNNotificationRequest(identifier: ritual.id, content: content, trigger: trigger),
+                                        permission: permission, stillCurrent: stillCurrent)
+                if outcome == .failed || outcome == .stale {
+                    center.removePendingNotificationRequests(withIdentifiers: ids)
+                    return report(outcome)
+                }
+            }
+            return report(permission == .provisional ? .provisional : .scheduled)
         }
     }
 

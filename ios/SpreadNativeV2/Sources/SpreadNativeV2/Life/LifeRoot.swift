@@ -64,7 +64,8 @@ struct LifeRoot: View {
     @State private var weekTick = 0
     @State private var historyVisible = false
     @State private var showFocusTimer = false
-    @State private var showTodayReminder = false
+    @State private var dailyRitual: SpreadDailyRitual?
+    @State private var ritualWeekDay: String?
     @State private var preferredFocusRoleId: String?
     @State private var checkedFirstWeekOffer = false
     @State private var firstWeekScope: FirstWeekScope?
@@ -222,13 +223,13 @@ struct LifeRoot: View {
         .task(id: planner.snapshot != nil) {
             if planner.snapshot != nil {
                 openTodayFromWidgetIfNeeded()
-                openTodayReminderIfNeeded()
+                openDailyRitualIfNeeded()
                 openFocusFromActivityIfNeeded()
                 openLifeCardFromWidgetIfNeeded()
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("SpreadOpenTodayReminder"))) { _ in
-            openTodayReminderIfNeeded()
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("SpreadOpenDailyRitual"))) { _ in
+            openDailyRitualIfNeeded()
         }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("SpreadOpenToday"))) { _ in
             openTodayFromWidgetIfNeeded()
@@ -271,9 +272,13 @@ struct LifeRoot: View {
             if !open { openerFocused = true }
         }
         .onChange(of: weekTick) { _, _ in LifeFeedback.selection() }
-        .sheet(isPresented: $showTodayReminder) {
-            LifeTodayReminderSheet(planner: planner)
-                .preferredColorScheme(colorScheme)
+        .sheet(item: $dailyRitual) { ritual in
+            LifeDailyRitualSheet(planner: planner, ritual: ritual) { day in
+                dailyRitual = nil
+                ritualWeekDay = day
+                navigate(.week)
+            }
+            .preferredColorScheme(colorScheme)
         }
         .sheet(isPresented: $showFocusTimer) {
             if let snapshot = planner.snapshot, let profileId = planner.state?.envelope.profileId {
@@ -378,7 +383,7 @@ struct LifeRoot: View {
                              onReserve: { localSheet = .reserve($0) },
                              onManage: { localSheet = .manage($0) }, onDelete: { _ in },
 
-                             selectedRole: $weekSelectedRole)
+                             selectedRole: $weekSelectedRole, ritualDay: $ritualWeekDay)
             }.accessibilityElement(children: .contain).accessibilityIdentifier("life-week-page")
         }
     }
@@ -1122,11 +1127,13 @@ struct LifeRoot: View {
         withAnimation(reduceMotion ? nil : SpreadTactile.walletFocus) { focusedRole = id }
     }
 
-    private func openTodayReminderIfNeeded() {
-        guard UserDefaults.standard.bool(forKey: "native.notification.openToday"),
-              planner.snapshot != nil else { return }
-        UserDefaults.standard.removeObject(forKey: "native.notification.openToday")
-        showTodayReminder = true
+    private func openDailyRitualIfNeeded() {
+        let key = "native.notification.openRitual"
+        guard planner.snapshot != nil,
+              let identifier = UserDefaults.standard.string(forKey: key),
+              let ritual = SpreadDailyRitual(rawValue: identifier) else { return }
+        UserDefaults.standard.removeObject(forKey: key)
+        dailyRitual = ritual
     }
 
     private func openTodayFromWidgetIfNeeded() {

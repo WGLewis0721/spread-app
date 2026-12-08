@@ -71,3 +71,26 @@ final class SpreadAlertQueueTests: XCTestCase {
         XCTAssertEqual(pendingHour, 10)
     }
 }
+
+final class SpreadDailyRitualTests: XCTestCase {
+    func testDefaultTimesAndUpgradePreserveAnExistingMorningTime() throws {
+        let domain = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: domain))
+        defer { defaults.removePersistentDomain(forName: domain) }
+
+        let morning = SpreadDailyRitual.morning
+        let evening = SpreadDailyRitual.evening
+        XCTAssertFalse(defaults.bool(forKey: SpreadDailyRitual.enabledKey))
+        XCTAssertEqual(morning.id, "spread.daily.planning")
+        XCTAssertNotEqual(evening.id, morning.id)
+        XCTAssertEqual(morning.time(in: defaults), DateComponents(hour: 9, minute: 0))
+        XCTAssertEqual(evening.time(in: defaults), DateComponents(hour: 21, minute: 0))
+
+        defaults.set(7, forKey: "native.reminder.hour")
+        defaults.set(30, forKey: "native.reminder.minute")
+        defaults.set(20, forKey: evening.hourKey)
+        defaults.set(15, forKey: evening.minuteKey)
+        XCTAssertEqual(morning.time(in: defaults), DateComponents(hour: 7, minute: 30))
+        XCTAssertEqual(evening.time(in: defaults), DateComponents(hour: 20, minute: 15))
+    }
+}

@@ -99,7 +99,7 @@ const action = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("restoreDeletedTask"), taskId: id }),
   z.strictObject({ type: z.literal("permanentlyDeleteTasks"), taskIds: z.array(id).min(1).max(1000) }),
   z.strictObject({ type: z.literal("readOverdueTasks"), today: day }),
-  z.strictObject({ type: z.literal("readTodayWeek") }),
+  z.strictObject({ type: z.literal("readTodayWeek"), dayOffset: z.literal(1).optional() }),
   z.strictObject({ type: z.literal("previewBulkOverdue"), today: day, targetDay: day, taskIds: z.array(id).min(1).max(1000) }),
   z.strictObject({ type: z.literal("bulkMoveOverdue"), today: day, targetDay: day, taskIds: z.array(id).min(1).max(1000) }),
   z.strictObject({ type: z.literal("reorderDayTask"), roleId: id, day, taskId: id, beforeId: id.nullable() }),
@@ -366,7 +366,9 @@ export function createNativeV2Dispatcher(sessionId: string) {
     }
     if (a.type === "readTodayWeek") {
       // Project today's saved week as a read. Missing weeks remain uncreated.
-      const todayWeek = projectNativeV2({ ...state.data, currentWeek: weekKey() }, state.activeId).snapshot;
+      const date = new Date();
+      if (a.dayOffset === 1) date.setDate(date.getDate() + 1);
+      const todayWeek = projectNativeV2({ ...state.data, currentWeek: weekKey(date) }, state.activeId).snapshot;
       return { requestId: command.requestId, ok: true, state: read(), todayWeek };
     }
     if (a.type === "readDeletedTasks") {

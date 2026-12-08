@@ -1,5 +1,6 @@
 import UIKit
 import Capacitor
+import SpreadNativeV2
 class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
 
@@ -38,9 +39,9 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     @MainActor
-    static func requestTodayReminder() {
-        UserDefaults.standard.set(true, forKey: "native.notification.openToday")
-        NotificationCenter.default.post(name: Notification.Name("SpreadOpenTodayReminder"), object: nil)
+    static func requestDailyRitual(_ ritual: SpreadDailyRitual) {
+        UserDefaults.standard.set(ritual.rawValue, forKey: "native.notification.openRitual")
+        NotificationCenter.default.post(name: Notification.Name("SpreadOpenDailyRitual"), object: nil)
     }
 
     @MainActor

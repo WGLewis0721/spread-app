@@ -340,13 +340,17 @@ struct HoursShortage: Equatable {
               state?.envelope.profileId == current.envelope.profileId else { return nil }
         return reply
     }
-    func readTodayWeek() async -> PlannerSnapshot? {
+    func readReminderWeek(tomorrow: Bool = false) async -> PlannerSnapshot? {
         guard let origin = state else { return nil }
-        let reply = await readWeekFeature(["type": "readTodayWeek"])
+        let day = LifeCalendarRules.shiftDay(PlannerDates.localISO(), by: tomorrow ? 1 : 0)
+        let week = PlannerDates.weekKey(for: PlannerDates.date(day))
+        var action: [String: Any] = ["type": "readTodayWeek"]
+        if tomorrow { action["dayOffset"] = 1 }
+        let reply = await readWeekFeature(action)
         guard state?.sessionId == origin.sessionId,
               state?.revision == origin.revision,
               state?.envelope.profileId == origin.envelope.profileId,
-              reply?.todayWeek?.weekKey == PlannerDates.currentWeekKey() else { return nil }
+              reply?.todayWeek?.weekKey == week else { return nil }
         return reply?.todayWeek
     }
 

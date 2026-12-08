@@ -84,8 +84,16 @@ public struct SpreadLiveRoot: View {
         .task(id: planner.state?.envelope.profileId) {
             if let profile = planner.state?.envelope.profileId { focusTimer.noteActiveProfile(profile) }
         }
+        .task {
+            if UserDefaults.standard.bool(forKey: SpreadDailyRitual.enabledKey) {
+                SpreadLocalAlerts.scheduleDailyRituals()
+            }
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { focusTimer.finishWidgetRefreshOnBackground() }
+            if phase == .active, UserDefaults.standard.bool(forKey: SpreadDailyRitual.enabledKey) {
+                SpreadLocalAlerts.scheduleDailyRituals()
+            }
         }
         .onChange(of: planner.state?.envelope.profileId) { old, new in
             if let new { focusTimer.noteActiveProfile(new) }

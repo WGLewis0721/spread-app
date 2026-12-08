@@ -400,60 +400,53 @@ private extension SpreadAlertOutcome {
 }
 
 
-/// A local calendar reminder, not an invented time from a day allocation.
+/// The two daily rituals are independent of dates or hours assigned to planner tasks.
 struct SpreadReminderSettingsSheet: View {
-    @AppStorage("native.reminder.enabled") private var enabled = false
-    @AppStorage("native.reminder.hour") private var hour = 8
-    @AppStorage("native.reminder.minute") private var minute = 0
+    @AppStorage(SpreadDailyRitual.enabledKey) private var enabled = false
     @State private var outcome: SpreadAlertOutcome?
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
+    @AppStorage("native.reminder.hour") private var morningHour = SpreadDailyRitual.morning.defaultHour
+    @AppStorage("native.reminder.minute") private var morningMinute = 0
+    @AppStorage("native.reminder.evening.hour") private var eveningHour = SpreadDailyRitual.evening.defaultHour
+    @AppStorage("native.reminder.evening.minute") private var eveningMinute = 0
 
-    private var reminderTime: Binding<Date> {
+    private func reminderTime(_ hour: Binding<Int>, _ minute: Binding<Int>) -> Binding<Date> {
         Binding(
             get: {
-                // The picker edits a wall-clock time, including on days with a DST change.
-                let components = DateComponents(year: 2020, month: 1, day: 15, hour: hour, minute: minute)
+                let components = DateComponents(year: 2020, month: 1, day: 15,
+                                                hour: hour.wrappedValue, minute: minute.wrappedValue)
                 return Calendar(identifier: .gregorian).date(from: components) ?? Date()
             },
             set: { date in
                 let components = Calendar.current.dateComponents([.hour, .minute], from: date)
-                hour = components.hour ?? 8
-                minute = components.minute ?? 0
-                if enabled { updateSchedule() }
+                if let pickedHour = components.hour, let pickedMinute = components.minute {
+                    hour.wrappedValue = pickedHour
+                    minute.wrappedValue = pickedMinute
+                    if enabled { SpreadLocalAlerts.scheduleDailyRituals() }
+                }
             }
         )
-    }
-    private func updateSchedule(prompt: Bool = false) {
-        guard enabled else {
-            SpreadLocalAlerts.cancelDailyReminder()
-            outcome = nil
-            return
-        }
-        let selectedHour = hour
-        let selectedMinute = minute
-        let request = SpreadLocalAlerts.scheduleDailyReminder(hour: selectedHour, minute: selectedMinute, prompt: prompt)
-        Task {
-            let result = await request.value
-            if enabled, hour == selectedHour, minute == selectedMinute, result != .stale {
-                outcome = result
-            }
-        }
     }
 
     var body: some View {
         SpreadSheetStack {
             Form {
                 Section {
-                    Toggle("Remind me to plan each day", isOn: $enabled)
+                    Toggle("Daily reminders", isOn: $enabled)
                         .accessibilityIdentifier("daily-reminder-toggle")
-                    if enabled {
-                        DatePicker("Reminder time", selection: reminderTime, displayedComponents: .hourAndMinute)
-                            .accessibilityIdentifier("daily-reminder-time")
-                    }
                 } footer: {
-                    Text("Spread reminds you to review your day. Hours placed on a day do not imply a start time.")
+                    Text("Get two reminders each day: review your plan in the morning, then reflect and prepare for tomorrow in the evening.")
+                }
+                Section {
+                    DatePicker("Morning plan", selection: reminderTime($morningHour, $morningMinute),
+                               displayedComponents: .hourAndMinute)
+                        .accessibilityIdentifier("daily-reminder-time")
+                    DatePicker("Evening reflection", selection: reminderTime($eveningHour, $eveningMinute),
+                               displayedComponents: .hourAndMinute)
+                        .accessibilityIdentifier("evening-reminder-time")
+                } footer: {
+                    Text("Times follow your local clock. Task names and plan details stay inside Spread.")
                 }
                 if enabled, let outcome, let detail = outcome.statusText {
                     Section {
@@ -461,22 +454,26 @@ struct SpreadReminderSettingsSheet: View {
                         if outcome == .denied {
                             Button("Open Settings") { openURL(notificationSettingsURL) }
                         } else if outcome == .failed {
-                            Button("Retry") { updateSchedule(prompt: true) }
+                            Button("Retry") { SpreadLocalAlerts.scheduleDailyRituals(prompt: true) }
                         }
                     }
                 }
             }
             .spreadListSurface()
-            .navigationTitle("Daily Reminder")
+            .navigationTitle("Daily Reminders")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) {
                 Button("Done") { dismiss() }.frame(minHeight: Spread.minimumTarget)
             } }
         }
-        .task { if enabled { updateSchedule() } }
-        .onChange(of: enabled) { _, value in updateSchedule(prompt: value) }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active, enabled { updateSchedule() }
+        .task { if enabled { SpreadLocalAlerts.scheduleDailyRituals() } }
+        .onChange(of: enabled) { _, enabled in
+            outcome = nil
+            if enabled { SpreadLocalAlerts.scheduleDailyRituals(prompt: true) }
+            else { SpreadLocalAlerts.cancelDailyRituals() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: SpreadLocalAlerts.dailyResultChanged)) { event in
+            if enabled { outcome = event.object as? SpreadAlertOutcome }
         }
     }
 }
