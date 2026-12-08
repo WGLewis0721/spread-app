@@ -426,9 +426,15 @@ test("widget Life art, branding and vertical paging are compiled as extension re
   assert.match(lifeCardsSource, /private var dots: some View/);
   assert.match(project, /Widget Assets in Resources/);
   assert.match(project, /Widget Editorial in Resources/);
-  for (const category of ["family", "fitness", "home", "personal", "school", "work"]) {
-    const bytes = readFileSync("ios/App/SpreadWidget/Editorial/" + category + ".webp");
-    assert.ok(bytes.byteLength > 0, category + " art must be bundled");
+  const categories = [
+    "business", "church", "custom", "family", "fitness", "health",
+    "home", "personal", "project", "school", "work",
+  ];
+  for (const category of categories) {
+    const filename = category + ".webp";
+    const appArt = readFileSync("ios/SpreadNativeV2/Sources/SpreadNativeV2/Resources/Editorial/" + filename);
+    const widgetArt = readFileSync("ios/App/SpreadWidget/Editorial/" + filename);
+    assert.ok(widgetArt.length > 0 && widgetArt.equals(appArt), category + " art must match in both bundles");
   }
   assert.match(get("ios/SpreadNativeV2/Sources/SpreadNativeV2/Life/LifeWalletStack.swift"), /private func page\(_ delta: Int\)/);
   assert.match(get("ios/SpreadNativeV2/Sources/SpreadNativeV2/Life/LifeWalletStack.swift"), /pageDots/);
