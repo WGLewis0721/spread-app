@@ -87,6 +87,9 @@ struct SpreadActivityRouteProbeIntent: LiveActivityIntent {
             try SpreadCaptureRouteProbe.write(activity.attributes.id)
             SpreadCaptureRouteProbe.log.notice("Synthetic activity marker recorded")
             outcome = .recorded
+        } catch SpreadCaptureRouteProbe.Failure.unavailable {
+            SpreadCaptureRouteProbe.log.error("Shared App Group container unavailable")
+            outcome = .storageUnavailable
         } catch {
             SpreadCaptureRouteProbe.log.error("Synthetic activity marker could not be written")
             outcome = .storageUnavailable

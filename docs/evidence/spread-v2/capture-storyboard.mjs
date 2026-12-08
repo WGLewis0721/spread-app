@@ -34,12 +34,24 @@ try {
       overflows: document.documentElement.scrollWidth > innerWidth,
       missingImages: Array.from(document.images).filter(image => !image.complete || !image.naturalWidth).length,
       undersized: Array.from(document.querySelectorAll("button,input,select,summary"))
-        .filter(element => element.getBoundingClientRect().height < 44).length,
+        .filter(element => element.getClientRects().length && element.getBoundingClientRect().height < 44).length,
     }));
     assert.deepEqual(layoutResult, { overflows: false, missingImages: 0, undersized: 0 }, layout.name);
     await page.screenshot({ path: join(output, layout.name + ".jpg"), type: "jpeg", quality: 89, fullPage: true });
     await context.close();
   }
+
+  const unsupported = await browser.newPage({ viewport: { width: 390, height: 900 } });
+  const unavailableBoard = new URL(board);
+  unavailableBoard.searchParams.set("share", "unsupported");
+  await unsupported.goto(unavailableBoard.href);
+  assert.equal(await unsupported.getByRole("button", { name: "Save task" }).isVisible(), false);
+  await unsupported.locator("#unsupported-share").screenshot({
+    path: join(output, "unsupported-share-composition.jpg"), type: "jpeg", quality: 89,
+  });
+  await unsupported.getByRole("button", { name: "Cancel" }).click();
+  assert.equal(await unsupported.locator("#source-status").innerText(), "Returned to the source app");
+  await unsupported.close();
 
   const context = await browser.newContext({
     viewport: { width: 1024, height: 1030 },

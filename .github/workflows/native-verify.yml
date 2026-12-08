@@ -169,9 +169,26 @@ jobs:
           xcrun simctl spawn "$UDID" launchctl list | grep -F "UIKitApplication:com.graymatter.spread" \
             || { echo "Spread is not running 25 seconds after launch" >&2; exit 1; }
 
+      - name: Verify a synthetic calendar provider in the installed app
+        if: ${{ inputs.journeys == 'v2-capture-audit' && steps.launch.outcome == 'success' }}
+        env:
+          UDID: ${{ steps.simulator.outputs.udid }}
+        run: |
+          set -eu
+          xcrun simctl launch --terminate-running-process "$UDID" com.graymatter.spread -SpreadV2CheckCalendarProvider
+          for attempt in {1..10}; do
+            xcrun simctl spawn "$UDID" log show --last 2m --style compact \
+              --predicate 'subsystem == "com.graymatter.spread.V2CaptureProbe" AND category == "calendar"' \
+              > artifacts/screens/v2-calendar-provider.log
+            if grep -F 'Synthetic calendar file parsed' artifacts/screens/v2-calendar-provider.log; then exit 0; fi
+            sleep 2
+          done
+          cat artifacts/screens/v2-calendar-provider.log
+          exit 1
+
       - name: Simulator journeys for Life
         id: journeys
-        if: ${{ steps.launch.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.launch.outcome == 'success' }}
         continue-on-error: ${{ inputs.journeys == 'regression' || inputs.journeys == '' }}
         env:
           JOURNEYS: ${{ inputs.journeys || 'regression' }}

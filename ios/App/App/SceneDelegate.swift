@@ -7,6 +7,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     #if DEBUG
     func sceneDidBecomeActive(_ scene: UIScene) {
         SpreadCaptureProbeLauncher.startIfRequested()
+        SpreadCalendarProbeLauncher.startIfRequested()
     }
     #endif
     var window: UIWindow?

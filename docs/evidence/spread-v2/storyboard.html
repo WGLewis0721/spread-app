@@ -17,6 +17,7 @@
   }
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 body { background: var(--canvas); color: var(--ink); margin: 0; padding: clamp(16px, 3vw, 36px); }
 main { max-width: 1120px; margin-inline: auto; }
 h1, h2, h3, p, figure { margin: 0; }
@@ -36,7 +37,7 @@ button:disabled { cursor: default; opacity: .52; }
 .widget, .sheet { padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 24px; min-width: 0; }
 .widget { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: start; }
 .widget .actions, .widget .status { grid-column: 1 / -1; }
-.small { display: grid; width: min(172px, 100%); gap: 5px; padding: 12px; }
+.small { grid-template-columns: minmax(0, 1fr); width: min(172px, 100%); gap: 5px; padding: 12px; }
 .small .balance { line-height: 1.16; }
 .small button { justify-self: start; }
 .role { display: flex; align-items: center; gap: 8px; min-width: 0; font-weight: 650; }
@@ -79,12 +80,12 @@ button:disabled { cursor: default; opacity: .52; }
       <h2>Existing Spread design</h2>
       <div class="production">
         <figure>
-          <img src="../life-ios-reference/final-life-focus.png" alt="Approved Spread focused Life card design">
-          <figcaption>Life card and task list</figcaption>
+          <img src="captures/native-life-baseline.jpg" alt="Native Life stack with Work, Home and Health cards">
+          <figcaption>Native Life stack</figcaption>
         </figure>
         <figure>
           <img src="../life-ios-reference/final-task-notes.png" alt="Approved Spread task sheet with Notes and files">
-          <figcaption>Task Notes</figcaption>
+          <figcaption>Approved Notes reference</figcaption>
         </figure>
       </div>
     </section>
@@ -145,6 +146,12 @@ Bring the first draft.</p>
           </div>
           <p class="status" id="share-status" role="status"></p>
         </form>
+        <section class="sheet" id="unsupported-share" aria-labelledby="unsupported-title" hidden>
+          <h3 id="unsupported-title">Calendar event unavailable</h3>
+          <p>The shared item has no event details. Export an .ics file, then share it from Files.</p>
+          <div class="actions"><button type="button" id="return-to-source">Cancel</button></div>
+          <p class="status" id="source-status" role="status"></p>
+        </section>
         <section class="widget small" aria-label="Small Quick Timekeeping widget">
           <div class="role"><span>Work</span></div>
           <p class="balance" aria-label="6 hours">6h</p>
@@ -165,6 +172,14 @@ const phase = find('timer-state');
 const pause = find('pause');
 const save = find('save-time');
 const actions = document.querySelectorAll('[data-duration]');
+if (new URL(location.href).searchParams.get('share') === 'unsupported') {
+  form.hidden = true;
+  find('unsupported-share').hidden = false;
+}
+find('return-to-source').addEventListener('click', (event) => {
+  find('source-status').textContent = 'Returned to the source app';
+  event.currentTarget.disabled = true;
+});
 find('small-duration').addEventListener('click', (event) => {
   find('small-status').textContent = '15 minutes captured. Waiting to save.';
   event.currentTarget.disabled = true;

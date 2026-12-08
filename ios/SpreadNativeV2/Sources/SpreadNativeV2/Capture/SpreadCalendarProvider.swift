@@ -62,4 +62,61 @@ enum SpreadCalendarProvider {
         return ownedURL
     }
 }
+
+#if DEBUG && os(iOS)
+import os
+
+/// Exercises an installed app's Foundation provider inside the simulator with synthetic data.
+public enum SpreadCalendarProbeLauncher {
+    @MainActor private static var started = false
+
+    @MainActor
+    public static func startIfRequested() {
+        guard !started, ProcessInfo.processInfo.arguments.contains("-SpreadV2CheckCalendarProvider") else { return }
+        started = true
+        Task { await checkSyntheticFile() }
+    }
+
+    @MainActor
+    private static func checkSyntheticFile() async {
+        let log = Logger(subsystem: "com.graymatter.spread.V2CaptureProbe", category: "calendar")
+        let workspace = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: workspace) }
+        do {
+            try FileManager.default.createDirectory(at: workspace, withIntermediateDirectories: true)
+            let url = workspace.appendingPathComponent("synthetic-review.ics")
+            let calendar = """
+                BEGIN:VCALENDAR
+                VERSION:2.0
+                BEGIN:VEVENT
+                UID:spread-v2-installed-probe@example.test
+                SUMMARY:Design review
+                DTSTART:20261208T130000Z
+                DTEND:20261208T135000Z
+                END:VEVENT
+                END:VCALENDAR
+                """
+            try Data(calendar.utf8).write(to: url)
+            let type = UTType(filenameExtension: "ics") ?? .calendarEvent
+            let provider = NSItemProvider()
+            provider.registerFileRepresentation(forTypeIdentifier: type.identifier, fileOptions: [], visibility: .all) { complete in
+                complete(url, false, nil)
+                return nil
+            }
+            let result = try await SpreadCalendarProvider.inspect(provider, in: workspace.appendingPathComponent("owned"))
+            guard result.events.count == 1, let event = result.events.first,
+                  event.summary == "Design review",
+                  case let .timed(_, _, zone, seconds) = event.timing,
+                  zone == "UTC", seconds == 3_000 else {
+                log.error("Synthetic calendar preview fields did not match")
+                return
+            }
+            let types = result.registeredTypes.joined(separator: ", ")
+            log.notice("Synthetic calendar file parsed; registered \(types, privacy: .public); used \(result.usedType, privacy: .public); \(result.byteCount, privacy: .public) bytes; 50 minutes, UTC")
+        } catch {
+            log.error("Synthetic calendar provider could not be inspected")
+        }
+    }
+}
+#endif
 #endif
