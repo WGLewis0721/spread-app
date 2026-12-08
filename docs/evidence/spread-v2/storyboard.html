@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Spread V2 comparison board</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --canvas: #f5f0e6; --surface: #fffcf6; --fill: #eee9df; --ink: #222421; --muted: #575850;
+  --line: #22242129; --accent: #0860c8;
+  font: 100%/1.4 system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --canvas: #111418; --surface: #24282b; --fill: #1a1d20; --ink: #f6f2eb; --muted: #c1bfb8;
+    --line: #f6f2eb29; --accent: #0a84ff;
+  }
+}
+* { box-sizing: border-box; }
+body { background: var(--canvas); color: var(--ink); margin: 0; padding: clamp(16px, 3vw, 36px); }
+main { max-width: 1120px; margin-inline: auto; }
+h1, h2, h3, p, figure { margin: 0; }
+h1 { font: 650 clamp(1.6rem, 4vw, 2.2rem)/1.12 Georgia, serif; }
+h2 { margin: 20px 0 12px; font-size: 1rem; }
+header p, figcaption { color: var(--muted); margin-top: 6px; font-size: .85rem; }
+button, input, select { font: inherit; color: inherit; }
+button, input, select, summary { min-height: 44px; }
+button, select { border: 1px solid var(--line); border-radius: 14px; padding: 6px 12px; background: var(--fill); }
+button { cursor: pointer; }
+button:disabled { cursor: default; opacity: .52; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.comparison { display: grid; align-items: start; grid-template-columns: minmax(0, .75fr) minmax(0, 1.25fr); gap: 24px; }
+.production { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.production img { width: 100%; aspect-ratio: 9 / 19.5; object-fit: cover; object-position: top; display: block; border-radius: 18px; border: 1px solid var(--line); }
+.samples { display: grid; gap: 12px; }
+.widget, .sheet { padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 24px; min-width: 0; }
+.widget { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: start; }
+.widget .actions, .widget .status { grid-column: 1 / -1; }
+.small { display: grid; width: min(172px, 100%); gap: 5px; padding: 12px; }
+.small .balance { line-height: 1.16; }
+.small button { justify-self: start; }
+.role { display: flex; align-items: center; gap: 8px; min-width: 0; font-weight: 650; }
+.role img { width: 24px; height: 24px; border-radius: 6px; object-fit: cover; }
+.role span { min-width: 0; overflow-wrap: anywhere; }
+.balance { font-size: 1.55rem; font-weight: 680; font-variant-numeric: tabular-nums; }
+.label { color: var(--muted); font-size: .82rem; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.live { background: #111418; color: #f6f2eb; border: 1px solid #f6f2eb29; border-radius: 26px; padding: 14px 16px; display: grid; gap: 9px; }
+.live .label { color: #c1bfb8; }
+.live button { background: #24282b; border-color: #f6f2eb29; }
+.live .line { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 12px; }
+.timer { direction: ltr; white-space: nowrap; font-size: 1.4rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.sheet { display: grid; gap: 13px; }
+.sheet h3 { font-size: 1.1rem; }
+.sheet label { display: grid; gap: 4px; font-size: .88rem; font-weight: 600; min-width: 0; }
+.sheet input, .sheet select { width: 100%; border: 1px solid var(--line); border-radius: 12px; background: var(--fill); padding: 8px 10px; }
+.sheet details { padding: 0 10px; background: var(--fill); border-radius: 12px; }
+.sheet summary { align-content: center; cursor: pointer; }
+.sheet details p { white-space: pre-line; overflow-wrap: anywhere; margin-bottom: 10px; font-size: .86rem; color: var(--muted); }
+.sheet .actions { justify-content: space-between; }
+.primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 620; }
+@media (prefers-color-scheme: dark) { .primary { color: #111418; } }
+.status { min-height: 1.4em; color: var(--muted); font-size: .88rem; }
+@media (max-width: 650px) {
+  .comparison { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .production { grid-template-columns: repeat(2, minmax(0, 152px)); }
+}
+@media (max-width: 360px) {
+  .widget { grid-template-columns: 1fr; }
+}
+</style>
+<main>
+  <header>
+    <h1>Spread V2 comparison board</h1>
+    <p>Interactive storyboard using a synthetic event and Life card.</p>
+  </header>
+  <div class="comparison">
+    <section aria-label="Existing Spread design reference">
+      <h2>Existing Spread design</h2>
+      <div class="production">
+        <figure>
+          <img src="../life-ios-reference/final-life-focus.png" alt="Approved Spread focused Life card design">
+          <figcaption>Life card and task list</figcaption>
+        </figure>
+        <figure>
+          <img src="../life-ios-reference/final-task-notes.png" alt="Approved Spread task sheet with Notes and files">
+          <figcaption>Task Notes</figcaption>
+        </figure>
+      </div>
+    </section>
+    <section aria-label="Proposed Spread V2 states">
+      <h2>Proposed interactions</h2>
+      <div class="samples">
+        <section class="widget" aria-label="Medium Quick Timekeeping widget">
+          <div>
+            <div class="role"><img src="../../../ios/SpreadNativeV2/Sources/SpreadNativeV2/Resources/Editorial/work.webp" alt=""><span id="widget-role">Work</span></div>
+            <p class="label">Left to spend this week</p>
+          </div>
+          <p class="balance" aria-label="6 hours">6h</p>
+          <div class="actions">
+            <button type="button" data-duration="15" aria-label="Log 15 minutes">+15m</button>
+            <button type="button" data-duration="30" aria-label="Log 30 minutes">+30m</button>
+            <button type="button" data-duration="60" aria-label="Log 1 hour">+1h</button>
+            <button type="button" id="start">Start tracking</button>
+          </div>
+          <p class="status" id="widget-status" role="status"></p>
+        </section>
+        <section class="live" aria-label="Expanded Live Activity composition">
+          <div class="line">
+            <div>
+              <p class="role" id="live-role">Work</p>
+              <p class="label" id="timer-state" role="status">Tracking time</p>
+            </div>
+            <p class="timer" id="timer">00:42:18</p>
+          </div>
+          <div class="actions">
+            <button type="button" id="pause">Pause</button>
+            <button type="button" id="save-time">Save time</button>
+          </div>
+        </section>
+        <form class="sheet" aria-labelledby="import-title">
+          <h3 id="import-title">Add to Spread</h3>
+          <label>Task summary <input id="event-title" value="Design review" required></label>
+          <label>Life card
+            <select id="destination" required>
+              <option value="">Choose a Life card</option><option>Work</option><option>Personal</option>
+            </select>
+          </label>
+          <label>Task estimate
+            <select>
+              <option>Assign later</option><option>30 minutes</option><option>45 minutes</option><option>1 hour</option>
+            </select>
+          </label>
+          <details>
+            <summary>Event details in Notes</summary>
+            <p>December 8, 1:00–1:50 PM · America/Chicago
+50 minutes · North conference room
+https://example.test/meeting
+
+Bring the first draft.</p>
+          </details>
+          <div class="actions">
+            <button type="button" id="cancel">Cancel</button>
+            <button type="submit" class="primary">Save task</button>
+          </div>
+          <p class="status" id="share-status" role="status"></p>
+        </form>
+        <section class="widget small" aria-label="Small Quick Timekeeping widget">
+          <div class="role"><span>Work</span></div>
+          <p class="balance" aria-label="6 hours">6h</p>
+          <p class="label">Left to spend this week</p>
+          <button type="button" id="small-duration" aria-label="Log 15 minutes on small widget">+15m</button>
+          <p class="status" id="small-status" role="status"></p>
+        </section>
+      </div>
+    </section>
+  </div>
+</main>
+<script>
+const find = (id) => document.getElementById(id);
+const form = document.querySelector('form');
+const shareStatus = find('share-status');
+const widgetStatus = find('widget-status');
+const phase = find('timer-state');
+const pause = find('pause');
+const save = find('save-time');
+const actions = document.querySelectorAll('[data-duration]');
+find('small-duration').addEventListener('click', (event) => {
+  find('small-status').textContent = '15 minutes captured. Waiting to save.';
+  event.currentTarget.disabled = true;
+});
+for (const action of actions) {
+  action.addEventListener('click', () => {
+    widgetStatus.textContent = `${action.dataset.duration} minutes captured. Waiting to save.`;
+    for (const button of actions) button.disabled = true;
+  });
+}
+find('start').addEventListener('click', () => {
+  find('timer').textContent = '00:00:00';
+  phase.textContent = 'Tracking time';
+  pause.textContent = 'Pause';
+  pause.disabled = false;
+  save.disabled = false;
+});
+pause.addEventListener('click', () => {
+  const running = pause.textContent === 'Pause';
+  phase.textContent = running ? 'Paused' : 'Tracking time';
+  pause.textContent = running ? 'Resume' : 'Pause';
+});
+save.addEventListener('click', () => {
+  phase.textContent = 'Time captured. Waiting to save.';
+  pause.disabled = true;
+  save.disabled = true;
+});
+form.addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (form.reportValidity()) shareStatus.textContent = 'Task captured. Open Spread to finish saving.';
+});
+find('cancel').addEventListener('click', () => {
+  form.reset();
+  form.querySelector('details').open = false;
+  shareStatus.textContent = 'Canceled';
+});
+</script>
+</html>

@@ -52,5 +52,39 @@ final class SpreadCalendarProviderTests: XCTestCase {
             XCTFail("Unexpected error \(error)")
         }
     }
+
+    func testStructuredTextAndOrdinaryTextUseTheSamePayloadValidation() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let textType = UTType.utf8PlainText.identifier
+        let body = """
+            BEGIN:VCALENDAR
+            VERSION:2.0
+            BEGIN:VEVENT
+            UID:synthetic-text
+            DTSTART:20261208T160000Z
+            SUMMARY:Text invitation
+            END:VEVENT
+            END:VCALENDAR
+            """
+        func provider(_ text: String) -> NSItemProvider {
+            let item = NSItemProvider()
+            item.registerDataRepresentation(forTypeIdentifier: textType, visibility: .all) { finish in
+                finish(Data(text.utf8), nil)
+                return nil
+            }
+            return item
+        }
+        let result = try await SpreadCalendarProvider.inspect(provider(body), in: directory)
+        XCTAssertEqual(result.registeredTypes, [textType])
+        XCTAssertEqual(result.usedType, textType)
+        XCTAssertEqual(result.events.first?.summary, "Text invitation")
+        do {
+            _ = try await SpreadCalendarProvider.inspect(provider("Ordinary shared text"), in: directory)
+            XCTFail("Only structured calendar text can become an event preview")
+        } catch SpreadCalendarPayloadError.unsupported {
+            XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: directory.path).isEmpty)
+        }
+    }
 }
 #endif
