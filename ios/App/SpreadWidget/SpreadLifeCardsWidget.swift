@@ -125,12 +125,15 @@ private struct SpreadLifeCardsProvider: TimelineProvider {
 /// Source art is copied from SpreadNativeV2/Resources/Editorial into the
 /// widget extension's own bundle. It is never sent through UserDefaults.
 private enum SpreadLifeWidgetArtwork {
-    private static let known: Set<String> = ["family", "fitness", "home", "personal", "school", "work"]
+    private static let known: Set<String> = [
+        "business", "church", "custom", "family", "fitness", "health",
+        "home", "personal", "project", "school", "work"
+    ]
     private static let cache = NSCache<NSString, UIImage>()
 
     static func image(for rawCategory: String) -> UIImage? {
-        let category = rawCategory.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard known.contains(category) else { return nil }
+        let normalized = rawCategory.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let category = known.contains(normalized) ? normalized : "custom"
         let key = category as NSString
         if let image = cache.object(forKey: key) { return image }
         guard let url = Bundle.main.url(forResource: category,

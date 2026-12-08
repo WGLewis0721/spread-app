@@ -1,6 +1,6 @@
 # Spread editorial art — bundled Life card backgrounds
 
-The six approved category artworks are committed directly in this directory:
+The Life card backgrounds are bundled directly from this directory:
 
 | Asset | Dimensions | Role |
 |---|---|---|
@@ -10,14 +10,19 @@ The six approved category artworks are committed directly in this directory:
 | `school.webp` | 3000 × 1800 | School |
 | `home.webp` | 3000 × 1800 | Home |
 | `personal.webp` | 3000 × 1800 | Personal |
+| `business.webp` | 3000 × 1800 | Business |
+| `health.webp` | 3000 × 1800 | Health |
+| `project.webp` | 3000 × 1800 | Project |
+| `church.webp` | 3000 × 1800 | Church |
+| `custom.webp` | 3000 × 1800 | Custom |
 
-These are approved display-size WebP assets and **were enlarged from 1619 × 971 generated source images**. Their pixel dimensions are correct, but they are not native 3K image-generation masters. Do not describe them as having new optical detail or infer native display acceptance from the dimensions alone.
+The original six images were enlarged from 1619 × 971 generated sources. The five additions were generated with OpenAI ImageGen using the original six as style references and exported as 3000 × 1800 WebPs.
 
 ## Ownership and fallback
 
-- `LifeEditorialArtworkRegistry` in `Life/LifeEditorialCard.swift` is the **only** image loader. SwiftPM copies `Resources/Editorial/` into the app bundle.
-- Other known categories (`health`, `business`, `project`, `church`, `custom`) still use the original Chalkboard resources. Retain the fallback for any missing or unsupported image, including future custom categories.
-- All six images are text-free. Responsibility names, weekly budgets, assigned hours and the seven-day strip **remain live SwiftUI and planner snapshot values**.
+- SwiftPM copies `Resources/Editorial/` into the app bundle for `LifeEditorialArtworkRegistry`. When replacing an image, update the matching WebP in `ios/App/SpreadWidget/Editorial/` so both surfaces show the same art.
+- The app and widget use Custom art for unrecognized categories. If the requested image is missing or fails to decode, the card uses its existing gradient background.
+- All images are text-free. Responsibility names, weekly budgets, assigned hours and the seven-day strip remain live SwiftUI and planner snapshot values.
 - Do not insert decorative artwork into the native interaction/hit-test region or load it over the network.
 - The presentation flag `native.life.editorialArt.enabled` remains **off by default**. Off means the original golden Life design. Reverting the flag does not mutate any data or remove the Chalk assets.
 

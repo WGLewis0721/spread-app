@@ -4,11 +4,10 @@ import UIKit
 @testable import SpreadNativeV2
 
 final class LifeEditorialArtworkTests: XCTestCase {
-    func testAllSixApprovedArtworkFilesDecodeAtThreeThousandByEighteenHundred() throws {
-        let categories = ["work", "family", "fitness", "school", "home", "personal"]
-        for category in categories {
+    func testEveryCategoryArtworkDecodesAtThreeThousandByEighteenHundred() throws {
+        for category in ChalkArtwork.categories {
             let image = try XCTUnwrap(LifeEditorialArtworkRegistry.image(for: category),
-                                      "Missing approved editorial artwork for \(category)")
+                                      "Missing editorial artwork for \(category)")
             let cgImage = try XCTUnwrap(image.cgImage)
             XCTAssertEqual(cgImage.width, 3000, "Incorrect \(category) artwork width")
             XCTAssertEqual(cgImage.height, 1800, "Incorrect \(category) artwork height")
@@ -16,20 +15,13 @@ final class LifeEditorialArtworkTests: XCTestCase {
     }
 
     func testUnknownCategoryMapsToCustom() {
-        // Only the mapping is asserted. Asserting the absence of art would break
-        // as soon as a clean custom.webp is supplied.
         XCTAssertEqual(ChalkArtwork.category(for: "not-a-category"), "custom")
+        XCTAssertNotNil(LifeEditorialArtworkRegistry.image(for: "not-a-category"))
     }
 
     func testEveryKnownCategoryHasOriginalChalkFallback() {
         for category in ChalkArtwork.categories {
             XCTAssertNotNil(ChalkArtwork.resourceURL(for: category), category)
-        }
-    }
-
-    func testEveryKnownCategoryCanBeLookedUpWithoutCrashing() {
-        for category in ChalkArtwork.categories {
-            _ = LifeEditorialArtworkRegistry.image(for: category)
         }
     }
 
