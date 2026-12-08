@@ -77,6 +77,7 @@ struct LifeRoot: View {
     private let crownRight = true
     @AppStorage("native.life.navigationExpanded") private var navigationExpanded = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
@@ -436,7 +437,8 @@ struct LifeRoot: View {
                 details(role, snapshot: snapshot)
                     .id(id)
                     // Keep old and new fields visually connected as focus changes.
-                    .transition(SpreadTactile.walletDetailReveal)
+                    .transition(SpreadTactile.walletDetailReveal(
+                        reduceMotion: reduceMotion, reduceTransparency: reduceTransparency))
             } else if !snapshot.roles.isEmpty {
                 Text("Tap a card to view its details and tasks.").font(.subheadline).foregroundStyle(LifePalette.secondary)
                     .frame(maxWidth: .infinity).padding(.top, Spread.space3)
@@ -576,7 +578,8 @@ struct LifeRoot: View {
             }
             if budgetExpanded {
                 budgetEditor(snapshot)
-                    .transition(SpreadTactile.walletDetailReveal)
+                    .transition(SpreadTactile.walletDetailReveal(
+                        reduceMotion: reduceMotion, reduceTransparency: reduceTransparency))
                     .accessibilityIdentifier("life-budget-editor")
                     .id("life-budget-editor")
             }

@@ -2,6 +2,16 @@ import Foundation
 
 /// Pure gesture threshold math; no persistence or platform state.
 public enum TactilePrecisionMath {
+    enum WalletSwipe { case next, close, none }
+
+    static func walletSwipe(horizontal: CGFloat, vertical: CGFloat, projectedVertical: CGFloat) -> WalletSwipe {
+        guard horizontal.isFinite, vertical.isFinite, projectedVertical.isFinite,
+              abs(vertical) > abs(horizontal) * 1.5 else { return .none }
+        if vertical < -85 || (vertical < 0 && projectedVertical < -200) { return .next }
+        if vertical > 110 || (vertical > 0 && projectedVertical > 260) { return .close }
+        return .none
+    }
+
     public static func revealTarget(
         current: Double, translation: Double, projected: Double,
         threshold: Double = 42, stop: Double = 92

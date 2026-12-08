@@ -17,7 +17,7 @@ on:
       journeys:
         description: Simulator test selection
         type: choice
-        options: [regression, visual-audit, durability, first-week]
+        options: [regression, visual-audit, durability, first-week, motion]
         default: regression
       appearance:
         description: Simulator appearance
@@ -184,6 +184,8 @@ jobs:
           elif [[ "$JOURNEYS" == durability ]]; then
             tests=(testLifeDeleteThroughDetailsRestoresExactAreaWithUndo
                    testCapacityUsesRealStoreAndSurvivesRelaunch)
+          elif [[ "$JOURNEYS" == motion ]]; then
+            tests=(testLifeWalletSettlesAcrossRepeatedFocusAndClose testHoldingWeekArrowMovesFasterThanSingleTap)
           elif [[ "$JOURNEYS" == first-week ]]; then
             tests=(testFreshLifeGuideCanBeSkippedAndReopenedFromMore
                    testFirstWeekGuideBuildsARealPlan testFirstWeekFailedSaveLeavesDraftAndStepAvailable)

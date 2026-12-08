@@ -61,6 +61,22 @@ final class TactilePrecisionTests: XCTestCase {
         XCTAssertEqual(TactilePrecisionMath.revealTarget(current: 92, translation: -10, projected: -10), 92)
     }
 
+    func testWalletPreservesThresholdsButRejectsProjectedDirectionReversals() {
+        for length in 21...50 {
+            let distance = CGFloat(length)
+            XCTAssertEqual(TactilePrecisionMath.walletSwipe(horizontal: 2, vertical: distance,
+                                                           projectedVertical: -300), .none)
+            XCTAssertEqual(TactilePrecisionMath.walletSwipe(horizontal: 2, vertical: -distance,
+                                                           projectedVertical: 300), .none)
+        }
+        XCTAssertEqual(TactilePrecisionMath.walletSwipe(horizontal: 120, vertical: -32,
+                                                       projectedVertical: -300), .none)
+        XCTAssertEqual(TactilePrecisionMath.walletSwipe(horizontal: 4, vertical: -32,
+                                                       projectedVertical: -300), .next)
+        XCTAssertEqual(TactilePrecisionMath.walletSwipe(horizontal: 4, vertical: 32,
+                                                       projectedVertical: 300), .close)
+    }
+
     func testSwipeAxisAndDirection() {
         XCTAssertEqual(TactilePrecisionMath.daySwipeDirection(horizontal: -120, vertical: 12), 1)
         XCTAssertEqual(TactilePrecisionMath.daySwipeDirection(horizontal: 120, vertical: 12), -1)
