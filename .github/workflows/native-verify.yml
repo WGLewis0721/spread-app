@@ -107,7 +107,7 @@ jobs:
           set -o pipefail
           destination='generic/platform=iOS Simulator'
           architecture=()
-          if [[ "$JOURNEYS" == v2-capture-audit ]]; then
+          if [[ "$JOURNEYS" == v2-capture-audit || "$JOURNEYS" == first-week || "$JOURNEYS" == daily-rituals ]]; then
             destination="platform=iOS Simulator,id=$UDID"
             architecture=(ONLY_ACTIVE_ARCH=YES)
           fi
@@ -227,7 +227,8 @@ jobs:
           elif [[ "$JOURNEYS" == first-week ]]; then
             tests=(testFreshLifeGuideCanBeSkippedAndReopenedFromMore
                    testFirstWeekGuideBuildsARealPlan testFirstWeekFailedSaveLeavesDraftAndStepAvailable
-                   testFirstWeekResumesAtHoursAfterAnAreaWasSaved)
+                   testFirstWeekResumesAtHoursAfterAnAreaWasSaved
+                   testFirstWeekReminderRequestsPermissionAndEnablesDailyRituals)
           elif [[ "$JOURNEYS" == v2-capture-audit ]]; then
             tests=(testV2QuickTimeCaptureAndPause testV2BaselineLifeNotesAndFocus testV2SyntheticLiveActivityRoute)
           else

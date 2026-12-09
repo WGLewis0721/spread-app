@@ -163,8 +163,10 @@ public struct PlannerTask: Codable, Equatable, Identifiable, Sendable {
     public let allocationId: String?
     public let estimateMinutes: Int?
     public let important: Bool?
+    public let calendarImport: Bool?
 
-    public init(id: String, roleId: String, text: String, done: Bool, allocationId: String?, estimateMinutes: Int? = nil, important: Bool? = nil) {
+    public init(id: String, roleId: String, text: String, done: Bool, allocationId: String?,
+                estimateMinutes: Int? = nil, important: Bool? = nil, calendarImport: Bool? = nil) {
         self.id = id
         self.roleId = roleId
         self.text = text
@@ -172,6 +174,7 @@ public struct PlannerTask: Codable, Equatable, Identifiable, Sendable {
         self.allocationId = allocationId
         self.estimateMinutes = estimateMinutes
         self.important = important
+        self.calendarImport = calendarImport
     }
 }
 

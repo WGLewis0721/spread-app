@@ -37,7 +37,7 @@ struct LifeRoot: View {
     @ObservedObject var focusTimer: SpreadFocusTimer
     let onMore: () -> Void
     let onOpenTask: (String, String) -> Void
-    let onNewRole: () -> Void
+    let onNewRole: ((() -> Void)?) -> Void
     let canOfferFirstWeek: Bool
     let firstWeekReplay: Int
     @Binding var ritualWeekDay: String?
@@ -73,6 +73,8 @@ struct LifeRoot: View {
     @State private var firstWeekStoryOpen = false
     @State private var firstWeekTaskRole: String?
     @State private var firstWeekTaskScroll = 0
+    @AppStorage(LifeFirstWeekStep.remindersSkippedKey) private var firstWeekRemindersSkipped = false
+    @AppStorage(SpreadDailyRitual.enabledKey) private var dailyRemindersEnabled = false
     /// A Life card a widget asked to open. It waits for today's week to be on screen, then focuses.
     @State private var pendingWidgetCard: String?
     // The Crown position setting is retired (owner decision, 2026-11-11): the tray always opens from the leading edge.
@@ -85,7 +87,8 @@ struct LifeRoot: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        GeometryReader { geometry in
+        let showingStory = showsFirstWeek && firstWeekStoryOpen
+        let plannerSurface = GeometryReader { geometry in
             ZStack(alignment: .leading) {
                 LifePalette.canvas.ignoresSafeArea()
                 HStack(spacing: 0) {
@@ -184,22 +187,17 @@ struct LifeRoot: View {
                 if newWidth >= 820 { navigationOpen = false }
             }
         }
-        .foregroundStyle(LifePalette.ink).tint(LifePalette.accent)
-        .accessibilityHidden(showsFirstWeek && firstWeekStoryOpen)
-        .allowsHitTesting(!(showsFirstWeek && firstWeekStoryOpen))
-        .overlay {
-            ZStack {
-                if showsFirstWeek && firstWeekStoryOpen {
-                    LifeFirstWeekStory(chapter: firstWeekChapter, onAction: performFirstWeekAction, onSkip: finishFirstWeek)
-                        .id(firstWeekChapter)
-                        .transition(.asymmetric(
-                            insertion: .offset(x: 24, y: 0).combined(with: .opacity),
-                            removal: .opacity
-                        ))
-                }
+        ZStack {
+            plannerSurface
+                .foregroundStyle(LifePalette.ink).tint(LifePalette.accent)
+                .opacity(showingStory ? 0 : 1)
+                .accessibilityHidden(showingStory)
+                .disabled(showingStory)
+                .allowsHitTesting(!showingStory)
+            if showingStory {
+                LifeFirstWeekStory(chapter: firstWeekChapter, onAction: performFirstWeekAction,
+                                   onSkip: finishFirstWeek, onSkipReminders: { firstWeekRemindersSkipped = true })
             }
-            .animation(SpreadMotion.resolved(SpreadMotion.lifeWeekPage, reduceMotion: reduceMotion),
-                       value: firstWeekChapter)
         }
         .onChange(of: planner.snapshot, initial: true) { _, _ in refreshFirstWeek() }
         .onChange(of: planner.busy) { _, _ in refreshFirstWeek() }
@@ -482,12 +480,11 @@ struct LifeRoot: View {
             let defaults = UserDefaults.standard
             let pendingProfile = defaults.string(forKey: LifeFirstWeekStep.pendingProfileKey)
             let pendingWeek = defaults.string(forKey: LifeFirstWeekStep.pendingWeekKey)
-            let resumes = pendingProfile == scope.profileID && (pendingWeek == nil || pendingWeek == scope.weekKey)
-            let empty = snapshot.isUntouchedFirstRun
-            guard planner.recoveryNotice == nil, resumes || (pendingProfile == nil && empty) else { return }
+            guard planner.recoveryNotice == nil,
+                  LifeFirstWeekStep.canStart(in: snapshot, profileID: scope.profileID, defaults: defaults) else { return }
             firstWeekScope = scope
             firstWeekStoryOpen = true
-            if resumes, pendingWeek == scope.weekKey || !empty {
+            if pendingProfile == scope.profileID, pendingWeek == scope.weekKey || !snapshot.isUntouchedFirstRun {
                 firstWeekStep = .next(in: snapshot)
             }
             defaults.set(scope.profileID, forKey: LifeFirstWeekStep.pendingProfileKey)
@@ -508,7 +505,10 @@ struct LifeRoot: View {
         dismissFirstWeek()
     }
 
-    private var firstWeekChapter: LifeFirstWeekChapter { firstWeekStep?.chapter ?? .welcome }
+    private var firstWeekChapter: LifeFirstWeekChapter {
+        let chapter = firstWeekStep?.chapter ?? .welcome
+        return chapter == .complete && !dailyRemindersEnabled && !firstWeekRemindersSkipped ? .reminders : chapter
+    }
 
     private var firstWeekPrompt: some View {
         LifeFirstWeekPrompt(title: firstWeekChapter.title, message: firstWeekChapter.message,
@@ -517,6 +517,10 @@ struct LifeRoot: View {
     }
 
     private func performFirstWeekAction() {
+        if firstWeekChapter == .reminders {
+            firstWeekStoryOpen = true
+            return
+        }
         if firstWeekStep == nil {
             firstWeekStep = .area
             firstWeekStoryOpen = true
@@ -526,7 +530,9 @@ struct LifeRoot: View {
         switch firstWeekStep {
         case nil: return
         case .area:
-            onNewRole()
+            onNewRole {
+                if showsFirstWeek && firstWeekStep == .area { firstWeekStoryOpen = true }
+            }
         case .hours(let id):
             navigate(.life)
             openBudget(for: id)
@@ -557,7 +563,7 @@ struct LifeRoot: View {
         }
     }
     private var newLifeArea: some View {
-        Button(action: onNewRole) {
+        Button { onNewRole(nil) } label: {
             HStack(spacing: 10) {
                 SpreadIcon(name: "lucide-circle-plus", size: 22)
                     .font(.title3)

@@ -16,15 +16,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
     func userNotificationCenter(_ center: UNUserNotificationCenter,
                                 didReceive response: UNNotificationResponse,
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
-        defer { completionHandler() }
-        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier else { return }
-        let identifier = response.notification.request.identifier
         Task { @MainActor in
-            if let ritual = SpreadDailyRitual(rawValue: identifier) {
-                SceneDelegate.requestDailyRitual(ritual)
-            } else if identifier == "spread.focus.finished" {
-                SceneDelegate.requestFocus()
-            }
+            SceneDelegate.handleNotificationResponse(response)
+            completionHandler()
         }
     }
 

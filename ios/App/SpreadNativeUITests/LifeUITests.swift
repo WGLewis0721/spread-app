@@ -10,7 +10,8 @@ final class LifeUITests: XCTestCase {
     }
 
     private func startLife(showWhatsNew: Bool = false, ritualFixture: Bool = false, withCapacity: Bool = true,
-                           captureProbe: Bool = false, v2Audit: Bool = false, quickTimeAudit: Bool = false) {
+                           captureProbe: Bool = false, v2Audit: Bool = false, quickTimeAudit: Bool = false,
+                           resetFirstWeekGuide: Bool = false) {
         if app.state != .notRunning { app.terminate() }
         let seen = showWhatsNew ? "test-previous-release" :
             (v2Audit ? "notes-35fdc1552a42" : "2026-11-11-life-week")
@@ -18,6 +19,7 @@ final class LifeUITests: XCTestCase {
                                "-native.whatsNew.lastSeenRelease", seen] + EditorialArtTestMode.arguments
             + (ritualFixture ? ["-SpreadPauseReviewForAudit"] : [])
             + (captureProbe ? ["-SpreadV2StartCaptureProbe"] : [])
+            + (resetFirstWeekGuide ? ["-SpreadResetFirstWeekGuide"] : [])
         app.launchEnvironment = ritualFixture ? [
             "SPREAD_RITUAL_AUDIT_FIXTURE": ritualData(withCapacity: withCapacity, withNotes: v2Audit)
         ] : [:]
@@ -28,6 +30,8 @@ final class LifeUITests: XCTestCase {
         if !showWhatsNew {
             let done = app.buttons["whats-new-done"]
             if done.waitForExistence(timeout: 4) { done.tap() }
+            let skip = app.buttons["life-first-week-skip"]
+            if skip.exists && skip.isHittable { skip.tap() }
             waitUntilHittable(app.buttons["life-more"])
         }
     }
@@ -181,24 +185,24 @@ final class LifeUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(tasks.frame.height, 44)
         XCTAssertEqual(card.value as? String, "Focused")
         capture("accessibility-focused-life-card")
-        try app.performAccessibilityAudit(for: [.hitRegion, .clippedText])
+        try app.performAccessibilityAudit(for: [.hitRegion, .textClipped])
 
         navigate("week")
         let month = app.descendants(matching: .any)
             .matching(identifier: "life-week-month-toggle").firstMatch
         waitUntilHittable(month)
         capture("accessibility-week")
-        try app.performAccessibilityAudit(for: [.hitRegion, .clippedText])
+        try app.performAccessibilityAudit(for: [.hitRegion, .textClipped])
         month.tap()
         capture("accessibility-month")
-        try app.performAccessibilityAudit(for: [.hitRegion, .clippedText])
+        try app.performAccessibilityAudit(for: [.hitRegion, .textClipped])
     }
 
     func testAuditWeeklyTimeAndTaskNotebook() throws {
         startLife(ritualFixture: true)
         navigate("hours")
         capture("accessibility-weekly-time")
-        try app.performAccessibilityAudit(for: [.hitRegion, .clippedText])
+        try app.performAccessibilityAudit(for: [.hitRegion, .textClipped])
         let done = app.buttons["life-budget-done"]
         waitUntilHittable(done)
         done.tap()
@@ -213,7 +217,7 @@ final class LifeUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "life-task-notebook")
             .firstMatch.waitForExistence(timeout: 10))
         capture("accessibility-task-notebook")
-        try app.performAccessibilityAudit(for: [.hitRegion, .clippedText])
+        try app.performAccessibilityAudit(for: [.hitRegion, .textClipped])
     }
 
     func testAuditMoreAndFocusTimer() throws {
@@ -221,13 +225,13 @@ final class LifeUITests: XCTestCase {
         app.buttons["life-more"].tap()
         XCTAssertTrue(app.navigationBars["More"].waitForExistence(timeout: 10))
         capture("accessibility-more")
-        try app.performAccessibilityAudit(for: [.hitRegion, .clippedText])
+        try app.performAccessibilityAudit(for: [.hitRegion, .textClipped])
         let focus = app.buttons["more-focus-timer"]
         revealFirstWeekControl(focus)
         focus.tap()
         XCTAssertTrue(app.navigationBars["Focus Timer"].waitForExistence(timeout: 10))
         capture("accessibility-focus")
-        try app.performAccessibilityAudit(for: [.hitRegion, .clippedText])
+        try app.performAccessibilityAudit(for: [.hitRegion, .textClipped])
     }
 
     func testAuditGuideAtLargestText() throws {
@@ -240,7 +244,7 @@ final class LifeUITests: XCTestCase {
         waitUntilHittable(action)
         waitUntilHittable(skip)
         capture("accessibility-first-week-largest-text")
-        try app.performAccessibilityAudit(for: [.hitRegion, .clippedText])
+        try app.performAccessibilityAudit(for: [.hitRegion, .textClipped])
     }
 
     func testAuditRitualEntryScreens() throws {
@@ -258,7 +262,7 @@ final class LifeUITests: XCTestCase {
                 XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 10))
             }
             capture("accessibility-ritual-" + screenshot)
-            try app.performAccessibilityAudit(for: [.hitRegion, .clippedText])
+            try app.performAccessibilityAudit(for: [.hitRegion, .textClipped])
         }
     }
 
@@ -275,10 +279,14 @@ final class LifeUITests: XCTestCase {
         try launchFromDailyRitual("spread.daily.reflection")
         XCTAssertTrue(app.navigationBars["Evening Reflection"].waitForExistence(timeout: 20))
         XCTAssertTrue(app.staticTexts["1 of 1 planned tasks completed"].waitForExistence(timeout: 20))
-        XCTAssertTrue(app.staticTexts["Outline tomorrow"].exists)
         let plan = app.buttons["Plan tomorrow"]
-        revealFirstWeekControl(plan)
+        waitUntilHittable(plan)
+        XCTAssertTrue(app.staticTexts["1 of 1 calendar events completed"].exists)
         capture("audit-daily-ritual-evening")
+        revealFirstWeekControl(app.staticTexts["Unplaced calendar imports this week"])
+        XCTAssertTrue(app.staticTexts["Review materials"].exists)
+        revealFirstWeekControl(app.staticTexts["Outline tomorrow"])
+        waitUntilHittable(plan)
         plan.tap()
         let week = app.descendants(matching: .any).matching(identifier: "life-week-page").firstMatch
         XCTAssertTrue(week.waitForExistence(timeout: 20))
@@ -309,6 +317,7 @@ final class LifeUITests: XCTestCase {
         formatter.timeZone = .current
         formatter.dateFormat = "yyyy-MM-dd"
         let dates = [Date(), calendar.date(byAdding: .day, value: 1, to: Date())!]
+        let includesCalendarImports = ritual == "spread.daily.reflection"
         var weeks: [String: [String: Any]] = [:]
         var firstWeek = ""
         for (index, date) in dates.enumerated() {
@@ -325,13 +334,25 @@ final class LifeUITests: XCTestCase {
             let saved = weeks[week]
             let slots = (saved?["allocations"] as? [[String: Any]] ?? []) + [allocation]
             let boxes = saved?["boxes"] as? [[String: Any]]
-            let tasks = (boxes?.first?["tasks"] as? [[String: Any]] ?? []) + [task]
+            var tasks = (boxes?.first?["tasks"] as? [[String: Any]] ?? []) + [task]
+            if includesCalendarImports && index == 0 {
+                tasks.append(["id": "calendar-today", "allocationId": id, "text": "Design review", "done": true])
+                tasks.append(["id": "calendar-unplaced", "text": "Review materials", "done": false])
+            }
             let box: [String: Any] = ["hatId": "work", "hours": 4, "tasks": tasks]
             weeks[week] = ["boxes": [box], "allocations": slots, "life": ["version": 1, "capacityHours": 12]]
         }
-        let plan: [String: Any] = ["currentWeek": firstWeek, "weeks": weeks, "hats": [
+        var plan: [String: Any] = ["currentWeek": firstWeek, "weeks": weeks, "hats": [
             ["id": "work", "name": "Work", "defaultHours": 4, "color": "#34C759", "category": "work"]
         ]]
+        if includesCalendarImports {
+            let generation = UUID().uuidString.lowercased()
+            let receipts = ["calendar-today", "calendar-unplaced"].map { effect in
+                ["id": UUID().uuidString.lowercased(), "generation": generation,
+                 "digest": String(repeating: "a", count: 64), "effectId": effect]
+            }
+            plan["capture"] = ["version": 1, "generation": generation, "receipts": receipts, "actualTime": []]
+        }
         let fixture = try JSONSerialization.data(withJSONObject: plan)
         // An unseen release tests that a cold-start reminder takes precedence over automatic release notes.
         app.launchArguments = ["-native.whatsNew.lastSeenRelease", "unseen-ritual-fixture",
@@ -685,14 +706,22 @@ final class LifeUITests: XCTestCase {
     func testFirstWeekGuideBuildsARealPlan() {
         launchEmptyFirstWeek(forceWelcome: true)
         assertFirstWeekPrompt("Make room for what matters.")
-        XCTAssertFalse(app.buttons["life-more"].exists, "The welcome story should be the first screen")
+        let more = app.buttons["life-more"]
+        XCTAssertFalse(more.exists && more.isEnabled && more.isHittable, "The welcome story should block the planner")
         app.buttons["life-first-week-action"].tap()
         assertFirstWeekPrompt("What matters in your week?")
-        app.buttons["life-first-week-action"].tap()
-        XCTAssertTrue(app.navigationBars["Add Life"].waitForExistence(timeout: 10))
+        XCTAssertFalse(more.exists && more.isEnabled && more.isHittable, "Changing slides should keep the planner blocked")
+        let addLifeAction = app.buttons["life-first-week-action"]
+        addLifeAction.tap()
+        let addLifeSheet = app.navigationBars["Add Life"]
+        XCTAssertTrue(addLifeSheet.waitForExistence(timeout: 10))
         app.buttons["add-life-cancel"].tap()
+        XCTAssertTrue(addLifeSheet.waitForNonExistence(timeout: 10))
         assertFirstWeekPrompt("What matters in your week?")
-        app.buttons["life-first-week-action"].tap()
+        let story = app.descendants(matching: .any).matching(identifier: "life-first-week-story").firstMatch
+        let reopen = story.buttons["life-first-week-action"]
+        waitUntilHittable(reopen)
+        reopen.tap()
         let home = app.buttons["quick-life-home"]
         waitUntilHittable(home)
         home.tap()
@@ -742,11 +771,56 @@ final class LifeUITests: XCTestCase {
         let done = app.buttons["task-sheet-done"]
         waitUntilHittable(done)
         done.tap()
-        app.swipeDown()
+        XCTAssertTrue(done.waitForNonExistence(timeout: 10))
+        assertFirstWeekPrompt("Get a reminder to check in")
+        XCTAssertEqual(next.label, "Enable reminders")
+        capture("audit-first-week-reminder-offer")
+        let later = app.buttons["life-first-week-reminders-skip"]
+        waitUntilHittable(later)
+        later.tap()
         assertFirstWeekPrompt("Your week has a starting point.")
         waitUntilHittable(next)
         next.tap()
         XCTAssertTrue(app.staticTexts["Your week"].waitForExistence(timeout: 15))
+        XCTAssertEqual(openDailyReminderToggle().value as? String, "0")
+    }
+
+    // The hosted first-week lane starts with a fresh simulator and an undetermined iOS permission.
+    func testFirstWeekReminderRequestsPermissionAndEnablesDailyRituals() {
+        startLife(ritualFixture: true, resetFirstWeekGuide: true)
+        app.buttons["life-more"].tap()
+        let guide = app.buttons["more-first-week-guide"]
+        let visibleArea = app.windows.firstMatch.frame.insetBy(dx: 0, dy: 44)
+        for _ in 0..<5 where !guide.exists || !visibleArea.contains(guide.frame) { app.swipeUp() }
+        XCTAssertTrue(guide.exists && visibleArea.contains(guide.frame))
+        guide.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        assertFirstWeekPrompt("Get a reminder to check in")
+
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"].firstMatch
+        XCTAssertFalse(allow.exists, "iOS should ask only after the user chooses Enable reminders.")
+        let next = app.buttons["life-first-week-action"]
+        waitUntilHittable(next)
+        next.tap()
+        XCTAssertTrue(allow.waitForExistence(timeout: 12), "The iOS notification permission alert did not appear.")
+        capture("audit-first-week-notification-permission", screenshot: XCUIScreen.main.screenshot())
+        allow.tap()
+
+        assertFirstWeekPrompt("Your week has a starting point.")
+        waitUntilHittable(next)
+        next.tap()
+        XCTAssertEqual(openDailyReminderToggle().value as? String, "1")
+    }
+
+    private func openDailyReminderToggle() -> XCUIElement {
+        let more = app.buttons["life-more"]
+        waitUntilHittable(more)
+        more.tap()
+        let reminders = app.buttons["spread-reminder-settings"]
+        revealFirstWeekControl(reminders)
+        reminders.tap()
+        let toggle = app.switches["daily-reminder-toggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
+        return toggle
     }
 
     func testFirstWeekFailedSaveLeavesDraftAndStepAvailable() {
@@ -790,7 +864,7 @@ final class LifeUITests: XCTestCase {
         app.terminate()
 
         // The simulator's isolated WebKit store is seeded with the saved area on relaunch.
-        let savedArea = #"{"currentWeek":"2026-11-16","hats":[{"id":"home","name":"Home","color":"#30B0C7","defaultHours":0,"category":"home"}],"weeks":{"2026-11-16":{"boxes":[{"hatId":"home","hours":0,"tasks":[]}],"allocations":[]}}}"#
+        let savedArea = ##"{"currentWeek":"2026-11-16","hats":[{"id":"home","name":"Home","color":"#30B0C7","defaultHours":0,"category":"home"}],"weeks":{"2026-11-16":{"boxes":[{"hatId":"home","hours":0,"tasks":[]}],"allocations":[]}}}"##
         launchEmptyFirstWeek(forceWelcome: false, savedArea: savedArea)
         assertFirstWeekPrompt("Choose your weekly hours")
         capture("first-week-resumed-after-area")
@@ -803,18 +877,19 @@ final class LifeUITests: XCTestCase {
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         }
         if let failedSave { app.launchArguments += ["-SpreadFailSaveMarker", failedSave] }
-        app.launchEnvironment = ["SPREAD_RITUAL_AUDIT_FIXTURE": savedArea ??
+        app.launchEnvironment = ["SPREAD_FIRST_WEEK_AUDIT": "1", "SPREAD_RITUAL_AUDIT_FIXTURE": savedArea ??
             #"{"currentWeek":"2026-11-16","hats":[],"weeks":{"2026-11-16":{"boxes":[],"allocations":[]}}}"#]
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "life-root")
             .firstMatch.waitForExistence(timeout: 90), "The native Life planner did not load")
-        // A first launch opens the newest patch notes above the guide. Close them to reach the guide.
         let notes = app.buttons["whats-new-done"]
-        if notes.waitForExistence(timeout: 6) { notes.tap() }
         if forceWelcome || savedArea != nil {
             let story = app.descendants(matching: .any).matching(identifier: "life-first-week-story").firstMatch
             XCTAssertTrue(story.waitForExistence(timeout: 30))
+            waitUntilHittable(app.buttons["life-first-week-action"])
+            XCTAssertFalse(notes.exists, "What's New must not cover the first-week guide.")
         } else {
+            if notes.waitForExistence(timeout: 6) { notes.tap() }
             waitUntilHittable(app.buttons["life-more"])
         }
     }
@@ -961,7 +1036,7 @@ final class LifeUITests: XCTestCase {
         XCTAssertTrue(app.buttons["life-nav-life"].exists)
         XCTAssertTrue(app.buttons["life-nav-week"].exists)
         XCTAssertTrue(app.descendants(matching: .any)
-            .matching(identifier: "calendar-week-navigator").firstMatch.exists)
+            .matching(identifier: "life-week-navigator").firstMatch.exists)
         navigate("week")
         XCTAssertTrue(app.buttons["life-plan-ahead-open"].waitForExistence(timeout: 20))
         XCTAssertEqual(app.buttons["life-plan-ahead-open"].label, "Planner")

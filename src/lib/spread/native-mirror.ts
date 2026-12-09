@@ -287,7 +287,10 @@ export async function confirmCaptureMirror(key: string, value: string): Promise<
 
 async function filesystemAdapter(): Promise<MirrorAdapter> {
   const { Filesystem, Directory, Encoding } = await import("@capacitor/filesystem");
-  const path = (slot: MirrorSlot) => `spread-mirror-${slot}.json`;
+  // Debug simulator fixtures use a fresh WebKit store. Keep their mirrors equally isolated.
+  const audit = (window as Window & { __SpreadAuditMirrorNamespace?: string }).__SpreadAuditMirrorNamespace;
+  const prefix = audit && /^[a-f0-9-]{36}$/i.test(audit) ? `spread-audit-${audit}` : "spread-mirror";
+  const path = (slot: MirrorSlot) => `${prefix}-${slot}.json`;
   return {
     async read(slot) {
       try {

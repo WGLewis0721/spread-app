@@ -16,6 +16,7 @@ public struct SpreadLiveRoot: View {
 
     @State private var appearance: SpreadAppearance = SpreadAppearancePreference.read()
     @State private var sheet: LiveSheet?
+    @State private var onNewRoleDismiss: (() -> Void)?
     @State private var dailyRitual: SpreadDailyRitual?
     @State private var ritualWeekDay: String?
     @Environment(\.colorScheme) private var colorScheme
@@ -45,6 +46,7 @@ public struct SpreadLiveRoot: View {
             UserDefaults.standard.removeObject(forKey: LifeFirstWeekStep.pendingProfileKey)
             UserDefaults.standard.removeObject(forKey: LifeFirstWeekStep.pendingWeekKey)
             UserDefaults.standard.removeObject(forKey: LifeFirstWeekStep.launchCountKey)
+            UserDefaults.standard.removeObject(forKey: LifeFirstWeekStep.remindersSkippedKey)
             UserDefaults.standard.removeObject(forKey: SpreadReleaseNotes.lastSeenKey)
         }
         #endif
@@ -60,13 +62,21 @@ public struct SpreadLiveRoot: View {
             focusTimer: focusTimer,
             onMore: { sheet = .more },
             onOpenTask: { sheet = .task($0, $1) },
-            onNewRole: { sheet = .newRole },
+            onNewRole: { onDismiss in
+                onNewRoleDismiss = onDismiss
+                sheet = .newRole
+            },
             canOfferFirstWeek: canOfferFirstWeek,
             firstWeekReplay: firstWeekReplay,
             ritualWeekDay: $ritualWeekDay
         )
         .onChange(of: appearance) { _, value in SpreadAppearancePreference.write(value) }
-        .sheet(item: $sheet, onDismiss: openDailyRitualIfPossible) { current in sheetContent(current) }
+        .sheet(item: $sheet, onDismiss: {
+            let onDismiss = onNewRoleDismiss
+            onNewRoleDismiss = nil
+            onDismiss?()
+            openDailyRitualIfPossible()
+        }) { current in sheetContent(current) }
         .sheet(item: $dailyRitual, onDismiss: openDailyRitualIfPossible) { ritual in
             LifeDailyRitualSheet(planner: planner, ritual: ritual) { day in
                 ritualWeekDay = day
@@ -119,8 +129,11 @@ public struct SpreadLiveRoot: View {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { focusTimer.finishWidgetRefreshOnBackground() }
-            if phase == .active, UserDefaults.standard.bool(forKey: SpreadDailyRitual.enabledKey) {
-                SpreadLocalAlerts.scheduleDailyRituals()
+            if phase == .active {
+                openDailyRitualIfPossible()
+                if UserDefaults.standard.bool(forKey: SpreadDailyRitual.enabledKey) {
+                    SpreadLocalAlerts.scheduleDailyRituals()
+                }
             }
         }
         .onChange(of: planner.state?.envelope.profileId) { old, new in
@@ -157,8 +170,11 @@ public struct SpreadLiveRoot: View {
             }
             // Show only when the real planner is ready, not over its launch screen.
             openDailyRitualIfPossible()
-            guard planner.snapshot != nil, sheet == nil, whatsNew == nil, dailyRitual == nil else { return }
-            // A first launch has seen nothing, so it opens the newest notes; an update opens what is new since.
+            guard let state = planner.state, sheet == nil, whatsNew == nil, dailyRitual == nil else { return }
+            if canOfferFirstWeek, planner.recoveryNotice == nil,
+               LifeFirstWeekStep.canStart(in: state.envelope.snapshot, profileID: state.envelope.profileId,
+                                          defaults: .standard) { return }
+            // Keep What's New out of the first-week guide. Other launches can open unseen notes.
             let unseen = SpreadReleaseNotes.unseen(
                 for: SpreadReleaseNotes.appVersion, lastSeenID: lastSeenReleaseID)
             // One assignment: the item carries the notes, so the sheet cannot open with an empty list.
@@ -190,7 +206,11 @@ public struct SpreadLiveRoot: View {
     }
 
     private var errorShown: Binding<Bool> {
-        Binding(get: { planner.error != nil }, set: {
+        Binding(get: {
+            // The Add Life sheet keeps drafts and presents its own save/retry status.
+            if case .newRole = sheet { return false }
+            return planner.error != nil
+        }, set: {
             if !$0 {
                 planner.error = nil
                 planner.hoursShortage = nil

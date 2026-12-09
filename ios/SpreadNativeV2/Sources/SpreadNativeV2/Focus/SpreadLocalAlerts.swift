@@ -41,8 +41,8 @@ public enum SpreadDailyRitual: String, CaseIterable, Identifiable {
     var title: String { self == .morning ? "Today’s Plan" : "Evening Reflection" }
     var message: String {
         switch self {
-        case .morning: return "Take a moment to review the time and tasks you planned for today."
-        case .evening: return "Look back on today and make room for what matters tomorrow."
+        case .morning: return "Pick what matters today."
+        case .evening: return "See how you did today."
         }
     }
 
@@ -145,13 +145,13 @@ enum SpreadLocalAlerts {
     }
 
     @discardableResult
-    static func scheduleDailyRituals(prompt: Bool = false) -> Task<SpreadAlertOutcome, Never> {
+    static func scheduleDailyRituals(prompt: Bool = false, enabling: Bool = false) -> Task<SpreadAlertOutcome, Never> {
         daily.submit { isLatest in
             let defaults = UserDefaults.standard
             let rituals = SpreadDailyRitual.allCases
             let times = rituals.map { $0.time(in: defaults) }
             func stillCurrent() -> Bool {
-                isLatest() && defaults.bool(forKey: SpreadDailyRitual.enabledKey)
+                isLatest() && (enabling || defaults.bool(forKey: SpreadDailyRitual.enabledKey))
                     && rituals.map { $0.time(in: defaults) } == times
             }
             func report(_ outcome: SpreadAlertOutcome) -> SpreadAlertOutcome {
@@ -162,7 +162,7 @@ enum SpreadLocalAlerts {
             }
 
             guard stillCurrent() else { return .stale }
-            let permission = await authorization(prompt: prompt)
+            let permission = await authorization(prompt: prompt || enabling)
             guard stillCurrent() else { return .stale }
             let center = UNUserNotificationCenter.current()
             let ids = rituals.map(\.id)
@@ -196,6 +196,9 @@ enum SpreadLocalAlerts {
                     return report(outcome)
                 }
             }
+            guard stillCurrent() else { return .stale }
+            // Onboarding records the opt-in only once iOS has accepted both requests.
+            if enabling { defaults.set(true, forKey: SpreadDailyRitual.enabledKey) }
             return report(permission == .provisional ? .provisional : .scheduled)
         }
     }
