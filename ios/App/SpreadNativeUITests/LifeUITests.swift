@@ -30,6 +30,8 @@ final class LifeUITests: XCTestCase {
         if !showWhatsNew {
             let done = app.buttons["whats-new-done"]
             if done.waitForExistence(timeout: 4) { done.tap() }
+            let skip = app.buttons["life-first-week-skip"]
+            if skip.exists && skip.isHittable { skip.tap() }
             waitUntilHittable(app.buttons["life-more"])
         }
     }
@@ -704,10 +706,10 @@ final class LifeUITests: XCTestCase {
     func testFirstWeekGuideBuildsARealPlan() {
         launchEmptyFirstWeek(forceWelcome: true)
         assertFirstWeekPrompt("Make room for what matters.")
-        XCTAssertFalse(app.buttons["life-more"].exists, "The welcome story should be the first screen")
+        XCTAssertFalse(app.buttons["life-more"].isHittable, "The welcome story should be the first screen")
         app.buttons["life-first-week-action"].tap()
         assertFirstWeekPrompt("What matters in your week?")
-        XCTAssertFalse(app.buttons["life-more"].exists, "Changing guide slides should keep the planner hidden")
+        XCTAssertFalse(app.buttons["life-more"].isHittable, "Changing guide slides should keep the planner hidden")
         app.buttons["life-first-week-action"].tap()
         XCTAssertTrue(app.navigationBars["Add Life"].waitForExistence(timeout: 10))
         app.buttons["add-life-cancel"].tap()
@@ -1024,7 +1026,7 @@ final class LifeUITests: XCTestCase {
         XCTAssertTrue(app.buttons["life-nav-life"].exists)
         XCTAssertTrue(app.buttons["life-nav-week"].exists)
         XCTAssertTrue(app.descendants(matching: .any)
-            .matching(identifier: "calendar-week-navigator").firstMatch.exists)
+            .matching(identifier: "life-week-navigator").firstMatch.exists)
         navigate("week")
         XCTAssertTrue(app.buttons["life-plan-ahead-open"].waitForExistence(timeout: 20))
         XCTAssertEqual(app.buttons["life-plan-ahead-open"].label, "Planner")

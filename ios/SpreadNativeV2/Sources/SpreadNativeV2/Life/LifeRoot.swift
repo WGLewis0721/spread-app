@@ -87,7 +87,8 @@ struct LifeRoot: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        GeometryReader { geometry in
+        let showingStory = showsFirstWeek && firstWeekStoryOpen
+        let plannerSurface = GeometryReader { geometry in
             ZStack(alignment: .leading) {
                 LifePalette.canvas.ignoresSafeArea()
                 HStack(spacing: 0) {
@@ -186,12 +187,13 @@ struct LifeRoot: View {
                 if newWidth >= 820 { navigationOpen = false }
             }
         }
-        .foregroundStyle(LifePalette.ink).tint(LifePalette.accent)
-        .opacity(showsFirstWeek && firstWeekStoryOpen ? 0 : 1)
-        .accessibilityHidden(showsFirstWeek && firstWeekStoryOpen)
-        .allowsHitTesting(!(showsFirstWeek && firstWeekStoryOpen))
-        .overlay {
-            if showsFirstWeek && firstWeekStoryOpen {
+        ZStack {
+            plannerSurface
+                .foregroundStyle(LifePalette.ink).tint(LifePalette.accent)
+                .opacity(showingStory ? 0 : 1)
+                .accessibilityHidden(showingStory)
+                .allowsHitTesting(!showingStory)
+            if showingStory {
                 LifeFirstWeekStory(chapter: firstWeekChapter, onAction: performFirstWeekAction,
                                    onSkip: finishFirstWeek, onSkipReminders: { firstWeekRemindersSkipped = true })
             }
