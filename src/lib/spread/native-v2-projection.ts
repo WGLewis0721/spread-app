@@ -12,7 +12,7 @@ export type NativeV2Snapshot = {
   weekKey: string;
   roles: { id: string; name: string; category: string; color: string; hours: number; intention?: string }[];
   allocations: { id: string; roleId: string; day: string; hours: number; order: number }[];
-  tasks: { id: string; roleId: string; text: string; done: boolean; allocationId: string | null; estimateMinutes?: number; important?: boolean }[];
+  tasks: { id: string; roleId: string; text: string; done: boolean; allocationId: string | null; estimateMinutes?: number; important?: boolean; calendarImport?: true }[];
   /** Only present when the user has manually reordered tasks in Week. */
   dayTaskOrder?: Record<string, string[]>;
   /** Absent until a person explicitly sets capacity in Life. */
@@ -116,7 +116,7 @@ export function projectOutlook(data: Readonly<SpreadData>, weeks: number): Nativ
 export function projectNativeV2(
   data: Readonly<SpreadData>,
   profileId: string,
-  options: { outlookWeeks?: number; historyWeeks?: number } = {},
+  options: { outlookWeeks?: number; historyWeeks?: number; includeCalendarImports?: boolean } = {},
 ): NativeV2Envelope {
   if (!profileId.trim()) throw new Error("Native v2 projection requires an active profile ID.");
 
@@ -129,6 +129,11 @@ export function projectNativeV2(
   const allocationRoles = new Map(
     allocations.map((allocation) => [allocation.id, allocation.hatId]),
   );
+  // A capture effect that matches a saved task is a Calendar Import. Actual-time
+  // effects are not tasks. Notes and receipt details stay out of the projection.
+  const importedTaskIDs = options.includeCalendarImports
+    ? new Set(data.capture?.receipts.map(({ effectId }) => effectId))
+    : undefined;
 
   return {
     protocolVersion: 1,
@@ -164,6 +169,7 @@ export function projectNativeV2(
           done: task.done,
           ...(task.important ? { important: true } : {}),
           ...(task.estimateMinutes !== undefined ? { estimateMinutes: task.estimateMinutes } : {}),
+          ...(importedTaskIDs?.has(task.id) ? { calendarImport: true as const } : {}),
           // Match the current To place logic: a stale allocation link is not scheduled.
           allocationId:
             task.allocationId && allocationRoles.get(task.allocationId) === hat.id

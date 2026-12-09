@@ -187,22 +187,14 @@ struct LifeRoot: View {
             }
         }
         .foregroundStyle(LifePalette.ink).tint(LifePalette.accent)
+        .opacity(showsFirstWeek && firstWeekStoryOpen ? 0 : 1)
         .accessibilityHidden(showsFirstWeek && firstWeekStoryOpen)
         .allowsHitTesting(!(showsFirstWeek && firstWeekStoryOpen))
         .overlay {
-            ZStack {
-                if showsFirstWeek && firstWeekStoryOpen {
-                    LifeFirstWeekStory(chapter: firstWeekChapter, onAction: performFirstWeekAction,
-                                       onSkip: finishFirstWeek, onSkipReminders: { firstWeekRemindersSkipped = true })
-                        .id(firstWeekChapter)
-                        .transition(.asymmetric(
-                            insertion: .offset(x: 24, y: 0).combined(with: .opacity),
-                            removal: .opacity
-                        ))
-                }
+            if showsFirstWeek && firstWeekStoryOpen {
+                LifeFirstWeekStory(chapter: firstWeekChapter, onAction: performFirstWeekAction,
+                                   onSkip: finishFirstWeek, onSkipReminders: { firstWeekRemindersSkipped = true })
             }
-            .animation(SpreadMotion.resolved(SpreadMotion.lifeWeekPage, reduceMotion: reduceMotion),
-                       value: firstWeekChapter)
         }
         .onChange(of: planner.snapshot, initial: true) { _, _ in refreshFirstWeek() }
         .onChange(of: planner.busy) { _, _ in refreshFirstWeek() }

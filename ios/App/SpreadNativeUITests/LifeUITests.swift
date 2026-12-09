@@ -277,10 +277,14 @@ final class LifeUITests: XCTestCase {
         try launchFromDailyRitual("spread.daily.reflection")
         XCTAssertTrue(app.navigationBars["Evening Reflection"].waitForExistence(timeout: 20))
         XCTAssertTrue(app.staticTexts["1 of 1 planned tasks completed"].waitForExistence(timeout: 20))
-        XCTAssertTrue(app.staticTexts["Outline tomorrow"].exists)
         let plan = app.buttons["Plan tomorrow"]
-        revealFirstWeekControl(plan)
+        waitUntilHittable(plan)
+        XCTAssertTrue(app.staticTexts["1 of 1 calendar events completed"].exists)
         capture("audit-daily-ritual-evening")
+        revealFirstWeekControl(app.staticTexts["Unplaced calendar imports this week"])
+        XCTAssertTrue(app.staticTexts["Review materials"].exists)
+        revealFirstWeekControl(app.staticTexts["Outline tomorrow"])
+        waitUntilHittable(plan)
         plan.tap()
         let week = app.descendants(matching: .any).matching(identifier: "life-week-page").firstMatch
         XCTAssertTrue(week.waitForExistence(timeout: 20))
@@ -311,6 +315,7 @@ final class LifeUITests: XCTestCase {
         formatter.timeZone = .current
         formatter.dateFormat = "yyyy-MM-dd"
         let dates = [Date(), calendar.date(byAdding: .day, value: 1, to: Date())!]
+        let includesCalendarImports = ritual == "spread.daily.reflection"
         var weeks: [String: [String: Any]] = [:]
         var firstWeek = ""
         for (index, date) in dates.enumerated() {
@@ -327,13 +332,25 @@ final class LifeUITests: XCTestCase {
             let saved = weeks[week]
             let slots = (saved?["allocations"] as? [[String: Any]] ?? []) + [allocation]
             let boxes = saved?["boxes"] as? [[String: Any]]
-            let tasks = (boxes?.first?["tasks"] as? [[String: Any]] ?? []) + [task]
+            var tasks = (boxes?.first?["tasks"] as? [[String: Any]] ?? []) + [task]
+            if includesCalendarImports && index == 0 {
+                tasks.append(["id": "calendar-today", "allocationId": id, "text": "Design review", "done": true])
+                tasks.append(["id": "calendar-unplaced", "text": "Review materials", "done": false])
+            }
             let box: [String: Any] = ["hatId": "work", "hours": 4, "tasks": tasks]
             weeks[week] = ["boxes": [box], "allocations": slots, "life": ["version": 1, "capacityHours": 12]]
         }
-        let plan: [String: Any] = ["currentWeek": firstWeek, "weeks": weeks, "hats": [
+        var plan: [String: Any] = ["currentWeek": firstWeek, "weeks": weeks, "hats": [
             ["id": "work", "name": "Work", "defaultHours": 4, "color": "#34C759", "category": "work"]
         ]]
+        if includesCalendarImports {
+            let generation = UUID().uuidString.lowercased()
+            let receipts = ["calendar-today", "calendar-unplaced"].map { effect in
+                ["id": UUID().uuidString.lowercased(), "generation": generation,
+                 "digest": String(repeating: "a", count: 64), "effectId": effect]
+            }
+            plan["capture"] = ["version": 1, "generation": generation, "receipts": receipts, "actualTime": []]
+        }
         let fixture = try JSONSerialization.data(withJSONObject: plan)
         // An unseen release tests that a cold-start reminder takes precedence over automatic release notes.
         app.launchArguments = ["-native.whatsNew.lastSeenRelease", "unseen-ritual-fixture",
@@ -690,6 +707,7 @@ final class LifeUITests: XCTestCase {
         XCTAssertFalse(app.buttons["life-more"].exists, "The welcome story should be the first screen")
         app.buttons["life-first-week-action"].tap()
         assertFirstWeekPrompt("What matters in your week?")
+        XCTAssertFalse(app.buttons["life-more"].exists, "Changing guide slides should keep the planner hidden")
         app.buttons["life-first-week-action"].tap()
         XCTAssertTrue(app.navigationBars["Add Life"].waitForExistence(timeout: 10))
         app.buttons["add-life-cancel"].tap()
@@ -835,7 +853,7 @@ final class LifeUITests: XCTestCase {
         app.terminate()
 
         // The simulator's isolated WebKit store is seeded with the saved area on relaunch.
-        let savedArea = #"{"currentWeek":"2026-11-16","hats":[{"id":"home","name":"Home","color":"#30B0C7","defaultHours":0,"category":"home"}],"weeks":{"2026-11-16":{"boxes":[{"hatId":"home","hours":0,"tasks":[]}],"allocations":[]}}}"#
+        let savedArea = ##"{"currentWeek":"2026-11-16","hats":[{"id":"home","name":"Home","color":"#30B0C7","defaultHours":0,"category":"home"}],"weeks":{"2026-11-16":{"boxes":[{"hatId":"home","hours":0,"tasks":[]}],"allocations":[]}}}"##
         launchEmptyFirstWeek(forceWelcome: false, savedArea: savedArea)
         assertFirstWeekPrompt("Choose your weekly hours")
         capture("first-week-resumed-after-area")

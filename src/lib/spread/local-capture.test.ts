@@ -6,6 +6,7 @@ import { normalizeData, weekKey } from "./model.ts";
 import { CURRENT_SCHEMA, SCHEMA_KEY } from "./schema.ts";
 import { createMirrorWriter, restoreIfEmpty, type MirrorSlot } from "./native-mirror.ts";
 import { noteSaved } from "./local-status.ts";
+import { projectNativeV2 } from "./native-v2-projection.ts";
 
 const storage = installBrowser();
 const { useSpread } = await import("./store.ts");
@@ -40,7 +41,7 @@ async function setup(confirm?: (key: string, body: string) => Promise<boolean>) 
 }
 
 test("calendar task and receipt save together, with retries after restart or deletion", async () => {
-  const { router, command, input, saved } = await setup();
+  const { router, command, input, saved, profile } = await setup();
   const capture = input({ type: "calendarTask", day: "2026-12-09", summary: "Design review", notes: "Original: 50 minutes\nLocation: Studio" });
   const action = { type: "saveLocalCapture", capture };
   const [first, second] = await Promise.all([router.dispatch(command(action)), router.dispatch(command(action))]);
@@ -56,6 +57,12 @@ test("calendar task and receipt save together, with retries after restart or del
   assert.equal(tasks[0].content!.blocks[0].type, "notes");
   assert.equal(initial.capture!.actualTime.length, 0);
   assert.equal(initial.capture!.receipts[0].effectId, tasks[0].id);
+  const importedWeek = { ...initial, currentWeek: "2026-12-07" };
+  assert.equal(projectNativeV2(importedWeek, profile.id).snapshot.tasks[0].calendarImport, undefined);
+  const review = projectNativeV2(importedWeek, profile.id, { includeCalendarImports: true }).snapshot;
+  assert.equal(review.tasks[0].calendarImport, true);
+  assert.equal(review.tasks[0].allocationId, null);
+  assert.ok(!JSON.stringify(review).includes("Location: Studio"));
   router.dispose();
   useSpread.setState({ data: initial });
   const relaunched = createNativeV2Dispatcher("relaunch");

@@ -120,8 +120,11 @@ public struct SpreadLiveRoot: View {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { focusTimer.finishWidgetRefreshOnBackground() }
-            if phase == .active, UserDefaults.standard.bool(forKey: SpreadDailyRitual.enabledKey) {
-                SpreadLocalAlerts.scheduleDailyRituals()
+            if phase == .active {
+                openDailyRitualIfPossible()
+                if UserDefaults.standard.bool(forKey: SpreadDailyRitual.enabledKey) {
+                    SpreadLocalAlerts.scheduleDailyRituals()
+                }
             }
         }
         .onChange(of: planner.state?.envelope.profileId) { old, new in

@@ -76,7 +76,7 @@ enum LifeFirstWeekChapter: Int, CaseIterable, Hashable {
         case .days: return "Pick a day for some of the hours you set aside."
         case .task: return "Pick one thing you want to get done this week."
         case .reminders:
-            return "Review today’s plan at 9 AM, then reflect and prepare for tomorrow at 9 PM. You can change both times in More → Daily Reminders."
+            return "By default, review your plan at 9 AM and reflect at 9 PM. Change either time in More → Daily Reminders."
         case .complete: return "Your time and task are saved. Keep planning whenever you’re ready."
         }
     }
@@ -172,6 +172,11 @@ struct LifeFirstWeekStory: View {
         .accessibilityIdentifier("life-first-week-story")
         .onAppear { readingHeading = true }
         .onChange(of: page) { _, _ in readingHeading = true }
+        .onChange(of: chapter) { _, _ in
+            readingIndex = nil
+            forward = true
+            reminderOutcome = nil
+        }
     }
 
     private var header: some View {

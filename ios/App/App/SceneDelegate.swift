@@ -1,7 +1,10 @@
 import UIKit
 import Capacitor
 import SpreadNativeV2
+import UserNotifications
+
 class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+    @MainActor private static var lastNotificationDelivery: [String: Date] = [:]
     #if DEBUG
     func sceneDidBecomeActive(_ scene: UIScene) {
         SpreadCaptureProbeLauncher.startIfRequested()
@@ -12,12 +15,14 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
         guard let windowScene = scene as? UIWindowScene else { return }
+        if let response = connectionOptions.notificationResponse {
+            Self.handleNotificationResponse(response)
+        }
         #if DEBUG && targetEnvironment(simulator)
         // Seed a pending notification tap before the native planner starts loading.
         if ProcessInfo.processInfo.environment["SPREAD_RITUAL_AUDIT_FIXTURE"] != nil,
-           let id = ProcessInfo.processInfo.environment["SPREAD_AUDIT_DAILY_RITUAL"],
-           let ritual = SpreadDailyRitual(rawValue: id) {
-            Self.requestDailyRitual(ritual)
+           let identifier = ProcessInfo.processInfo.environment["SPREAD_AUDIT_DAILY_RITUAL"] {
+            Self.handleNotificationTap(identifier: identifier, deliveredAt: Date())
         }
         #endif
 
@@ -54,9 +59,24 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     @MainActor
-    static func requestDailyRitual(_ ritual: SpreadDailyRitual) {
-        UserDefaults.standard.set(ritual.rawValue, forKey: "native.notification.openRitual")
-        NotificationCenter.default.post(name: Notification.Name("SpreadOpenDailyRitual"), object: nil)
+    static func handleNotificationResponse(_ response: UNNotificationResponse) {
+        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier else { return }
+        handleNotificationTap(identifier: response.notification.request.identifier, deliveredAt: response.notification.date)
+    }
+
+    @MainActor
+    private static func handleNotificationTap(identifier: String, deliveredAt: Date) {
+        let ritual = SpreadDailyRitual(rawValue: identifier)
+        guard ritual != nil || identifier == "spread.focus.finished",
+              lastNotificationDelivery[identifier] != deliveredAt else { return }
+        // A cold tap can arrive via both the connection options and the notification delegate.
+        lastNotificationDelivery[identifier] = deliveredAt
+        if let ritual {
+            UserDefaults.standard.set(ritual.rawValue, forKey: "native.notification.openRitual")
+            NotificationCenter.default.post(name: Notification.Name("SpreadOpenDailyRitual"), object: nil)
+        } else {
+            requestFocus()
+        }
     }
 
     @MainActor

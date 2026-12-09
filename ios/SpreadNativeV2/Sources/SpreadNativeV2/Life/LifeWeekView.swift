@@ -463,17 +463,10 @@ struct LifeDailyRitualSheet: View {
                 } else {
                     if let todayPlan {
                         if ritual == .evening {
-                            let roles = LifeCalendarRules.dailyRoles(todayPlan, day: today)
-                            let tasks = roles.flatMap { LifeCalendarRules.dailyTasks(todayPlan, day: today, roleId: $0.id) }
-                            Section("Today in review") {
-                                if tasks.isEmpty {
-                                    Text("No tasks were placed on today.")
-                                } else {
-                                    Text("\(tasks.filter(\.done).count) of \(tasks.count) planned tasks completed")
-                                }
-                            }
+                            eveningReview(todayPlan)
                         }
-                        dayPlan(todayPlan, day: today, heading: ritual == .evening ? "Today" : nil)
+                        dayPlan(todayPlan, day: today, heading: ritual == .evening ? "Today" : nil,
+                                separatesCalendarEvents: ritual == .evening)
                     } else {
                         Section("Today") { Text("Today's plan could not be opened.") }
                     }
@@ -484,18 +477,28 @@ struct LifeDailyRitualSheet: View {
                             Section("Tomorrow") { Text("Tomorrow's plan could not be opened.") }
                         }
                     }
-                    Section {
-                        if todayPlan == nil || (ritual == .evening && tomorrowPlan == nil) {
+                    if todayPlan == nil || (ritual == .evening && tomorrowPlan == nil) {
+                        Section {
                             Button("Retry") { retry += 1 }
                         }
-                        Button(ritual == .morning ? "Open today in Week" : "Plan tomorrow") {
-                            openWeek(ritual == .morning ? today : tomorrow)
-                        }
-                        .frame(minHeight: Spread.minimumTarget)
                     }
                 }
             }
             .spreadListSurface()
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if loadedID == readID {
+                    Button {
+                        openWeek(ritual == .morning ? today : tomorrow)
+                    } label: {
+                        Text(ritual == .morning ? "Open today in Week" : "Plan tomorrow")
+                            .frame(maxWidth: .infinity, minHeight: Spread.minimumTarget)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(LifePalette.accent)
+                    .padding(Spread.space4)
+                    .background(LifePalette.canvas)
+                }
+            }
             .navigationTitle(ritual.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -516,7 +519,37 @@ struct LifeDailyRitualSheet: View {
         }
     }
 
-    @ViewBuilder private func dayPlan(_ snapshot: PlannerSnapshot, day: String, heading: String?) -> some View {
+    @ViewBuilder private func eveningReview(_ snapshot: PlannerSnapshot) -> some View {
+        let placed = LifeCalendarRules.dailyRoles(snapshot, day: today).flatMap {
+            LifeCalendarRules.dailyTasks(snapshot, day: today, roleId: $0.id)
+        }
+        let tasks = placed.filter { $0.calendarImport != true }
+        let events = placed.filter { $0.calendarImport == true }
+        let hours = snapshot.allocations.filter { $0.day == today }.reduce(0) { $0 + $1.hours }
+        Section("Today in review") {
+            Text(hours > 0 ? SpreadHours.spoken(hours) + " planned today" : "No time planned today.")
+            if tasks.isEmpty {
+                Text("No tasks planned for today.")
+            } else {
+                Text("\(tasks.filter(\.done).count) of \(tasks.count) planned tasks completed")
+            }
+        }
+        if !events.isEmpty {
+            Section("Calendar events today") {
+                Text("\(events.filter(\.done).count) of \(events.count) calendar events completed")
+                ForEach(events, content: taskStatus)
+            }
+        }
+        let unplaced = snapshot.tasks.filter { $0.calendarImport == true && $0.allocationId == nil }
+        if !unplaced.isEmpty {
+            Section("Unplaced calendar imports this week") {
+                ForEach(unplaced, content: taskStatus)
+            }
+        }
+    }
+
+    @ViewBuilder private func dayPlan(_ snapshot: PlannerSnapshot, day: String, heading: String?,
+                                     separatesCalendarEvents: Bool = false) -> some View {
         let roles = LifeCalendarRules.dailyRoles(snapshot, day: day)
         if let heading {
             Section(heading) {
@@ -530,12 +563,15 @@ struct LifeDailyRitualSheet: View {
                 let hours = snapshot.allocations.filter { $0.roleId == role.id && $0.day == day }
                     .reduce(0) { $0 + $1.hours }
                 Text(SpreadHours.spoken(hours) + " planned")
-                ForEach(LifeCalendarRules.dailyTasks(snapshot, day: day, roleId: role.id)) { task in
-                    Label(task.text, systemImage: task.done ? "checkmark.circle" : "circle")
-                        .accessibilityValue(task.done ? "Completed" : "Open")
-                }
+                let tasks = LifeCalendarRules.dailyTasks(snapshot, day: day, roleId: role.id)
+                ForEach(tasks.filter { !separatesCalendarEvents || $0.calendarImport != true }, content: taskStatus)
             }
         }
+    }
+
+    private func taskStatus(_ task: PlannerTask) -> some View {
+        Label(task.text, systemImage: task.done ? "checkmark.circle" : "circle")
+            .accessibilityValue(task.done ? "Completed" : "Open")
     }
 }
 #endif

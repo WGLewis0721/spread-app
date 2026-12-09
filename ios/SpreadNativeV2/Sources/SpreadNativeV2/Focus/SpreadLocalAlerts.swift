@@ -41,8 +41,8 @@ public enum SpreadDailyRitual: String, CaseIterable, Identifiable {
     var title: String { self == .morning ? "Today’s Plan" : "Evening Reflection" }
     var message: String {
         switch self {
-        case .morning: return "Take a moment to review the time and tasks you planned for today."
-        case .evening: return "Look back on today and make room for what matters tomorrow."
+        case .morning: return "Pick what matters today."
+        case .evening: return "See how you did today."
         }
     }
 

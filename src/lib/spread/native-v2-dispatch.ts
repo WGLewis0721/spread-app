@@ -413,7 +413,9 @@ export function createNativeV2Dispatcher(sessionId: string, confirmCapture = (ke
       // Project today's saved week as a read. Missing weeks remain uncreated.
       const date = new Date();
       if (a.dayOffset === 1) date.setDate(date.getDate() + 1);
-      const todayWeek = projectNativeV2({ ...state.data, currentWeek: weekKey(date) }, state.activeId).snapshot;
+      const todayWeek = projectNativeV2(
+        { ...state.data, currentWeek: weekKey(date) }, state.activeId, { includeCalendarImports: true },
+      ).snapshot;
       return { requestId: command.requestId, ok: true, state: read(), todayWeek };
     }
     if (a.type === "readDeletedTasks") {
