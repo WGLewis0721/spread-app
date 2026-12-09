@@ -704,8 +704,10 @@ final class LifeUITests: XCTestCase {
     }
 
     func testFirstWeekGuideBuildsARealPlan() {
-        launchEmptyFirstWeek(forceWelcome: true)
+        let seededAreas = ##"{"currentWeek":"2026-11-16","hats":[{"id":"work","name":"Work","color":"#30B0C7","defaultHours":1,"category":"work"}],"weeks":{"2026-11-16":{"boxes":[{"hatId":"work","hours":1,"tasks":[]}],"allocations":[]}}}"##
+        launchEmptyFirstWeek(forceWelcome: true, initialPlan: seededAreas)
         assertFirstWeekPrompt("Make room for what matters.")
+        capture("audit-first-week-welcome")
         app.buttons["life-first-week-action"].tap()
         assertFirstWeekPrompt("What matters in your week?")
         let addLifeAction = app.buttons["life-first-week-action"]
@@ -750,8 +752,7 @@ final class LifeUITests: XCTestCase {
         let previous = hours.value as? String ?? ""
         hours.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: previous.count) + "12")
         app.buttons["life-budget-save-capacity"].tap()
-        waitUntilHittable(app.buttons["life-budget-done"])
-        app.buttons["life-budget-done"].tap()
+        tapReadyGuideDone(app.buttons["life-budget-done"])
         assertFirstWeekPrompt("Give that time a place")
         let next = app.buttons["life-first-week-action"]
         waitUntilHittable(next)
@@ -763,7 +764,7 @@ final class LifeUITests: XCTestCase {
         let increase = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Increase Home on ")).firstMatch
         waitUntilHittable(increase)
         increase.tap()
-        placeHours.buttons["Done"].tap()
+        tapReadyGuideDone(placeHours.buttons["Done"])
 
         assertFirstWeekPrompt("Add one thing to do")
         waitUntilHittable(next)
@@ -874,14 +875,15 @@ final class LifeUITests: XCTestCase {
         capture("first-week-resumed-after-area")
     }
 
-    private func launchEmptyFirstWeek(forceWelcome: Bool, failedSave: String? = nil, savedArea: String? = nil, largestText: Bool = false) {
+    private func launchEmptyFirstWeek(forceWelcome: Bool, failedSave: String? = nil, savedArea: String? = nil,
+                                      initialPlan: String? = nil, largestText: Bool = false) {
         app.launchArguments = ["-SpreadPauseReviewForAudit"]
         if forceWelcome { app.launchArguments += ["-SpreadResetFirstWeekGuide"] }
         if largestText {
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         }
         if let failedSave { app.launchArguments += ["-SpreadFailSaveMarker", failedSave] }
-        app.launchEnvironment = ["SPREAD_FIRST_WEEK_AUDIT": "1", "SPREAD_RITUAL_AUDIT_FIXTURE": savedArea ??
+        app.launchEnvironment = ["SPREAD_FIRST_WEEK_AUDIT": "1", "SPREAD_RITUAL_AUDIT_FIXTURE": savedArea ?? initialPlan ??
             #"{"currentWeek":"2026-11-16","hats":[],"weeks":{"2026-11-16":{"boxes":[],"allocations":[]}}}"#]
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "life-root")
@@ -903,6 +905,14 @@ final class LifeUITests: XCTestCase {
             .matching(NSPredicate(format: "label == %@", text)).firstMatch.waitForExistence(timeout: 15),
             "Expected first-week prompt: \(text)")
         assertPlannerIsOutsideFirstWeek()
+    }
+
+    private func tapReadyGuideDone(_ done: XCUIElement) {
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            done.exists && done.isHittable && done.isEnabled
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 12), .completed)
+        done.tap()
     }
 
     private func assertPlannerIsOutsideFirstWeek(file: StaticString = #filePath, line: UInt = #line) {

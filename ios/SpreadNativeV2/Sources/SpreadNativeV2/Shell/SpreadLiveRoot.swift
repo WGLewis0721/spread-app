@@ -164,13 +164,14 @@ public struct SpreadLiveRoot: View {
                 defaults.set(defaults.integer(forKey: LifeFirstWeekStep.launchCountKey) + 1,
                              forKey: LifeFirstWeekStep.launchCountKey)
             }
-            // Show only when the real planner is ready, not over its launch screen.
-            openDailyRitualIfPossible()
-            guard let state = planner.state, sheet == nil, whatsNew == nil, dailyRitual == nil else { return }
+            guard let state = planner.state else { return }
+            // Resolve fresh-install routing before choosing either of the normal launch presentations.
             if canOfferFirstWeek, planner.recoveryNotice == nil, planner.saveFailure == nil,
                LifeFirstWeekStep.canStart(in: state.envelope.snapshot, profileID: state.envelope.profileId,
                                           defaults: .standard) { return }
-            // Keep What's New out of the first-week guide. Other launches can open unseen notes.
+            guard firstWeekReplay == 0 else { return }
+            presentPendingDailyRitual()
+            guard sheet == nil, whatsNew == nil, dailyRitual == nil else { return }
             let unseen = SpreadReleaseNotes.unseen(
                 for: SpreadReleaseNotes.appVersion, lastSeenID: lastSeenReleaseID)
             // One assignment: the item carries the notes, so the sheet cannot open with an empty list.
@@ -187,8 +188,13 @@ public struct SpreadLiveRoot: View {
     }
 
     private func openDailyRitualIfPossible() {
+        guard !firstWeekActive else { return }
+        presentPendingDailyRitual()
+    }
+
+    private func presentPendingDailyRitual() {
         let key = "native.notification.openRitual"
-        guard !firstWeekActive, planner.snapshot != nil, dailyRitual == nil, sheet == nil, whatsNew == nil,
+        guard planner.snapshot != nil, dailyRitual == nil, sheet == nil, whatsNew == nil,
               let identifier = UserDefaults.standard.string(forKey: key),
               let ritual = SpreadDailyRitual(rawValue: identifier) else { return }
         UserDefaults.standard.removeObject(forKey: key)
