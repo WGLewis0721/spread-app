@@ -718,10 +718,8 @@ final class LifeUITests: XCTestCase {
         app.buttons["add-life-cancel"].tap()
         XCTAssertTrue(addLifeSheet.waitForNonExistence(timeout: 10))
         assertFirstWeekPrompt("What matters in your week?")
-        let story = app.descendants(matching: .any).matching(identifier: "life-first-week-story").firstMatch
-        let reopen = story.buttons["life-first-week-action"]
-        waitUntilHittable(reopen)
-        reopen.tap()
+        waitUntilHittable(addLifeAction)
+        addLifeAction.tap()
         let home = app.buttons["quick-life-home"]
         waitUntilHittable(home)
         home.tap()
@@ -889,9 +887,9 @@ final class LifeUITests: XCTestCase {
             .firstMatch.waitForExistence(timeout: 90), "The native Life planner did not load")
         let notes = app.buttons["whats-new-done"]
         if forceWelcome || savedArea != nil {
-            let story = app.descendants(matching: .any).matching(identifier: "life-first-week-story").firstMatch
-            XCTAssertTrue(story.waitForExistence(timeout: 30))
-            waitUntilHittable(app.buttons["life-first-week-action"])
+            let action = app.buttons["life-first-week-action"]
+            XCTAssertTrue(action.waitForExistence(timeout: 30))
+            waitUntilHittable(action)
             XCTAssertFalse(notes.exists, "What's New must not cover the first-week guide.")
         } else {
             if notes.waitForExistence(timeout: 6) { notes.tap() }
