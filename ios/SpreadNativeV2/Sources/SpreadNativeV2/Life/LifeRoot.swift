@@ -462,18 +462,26 @@ struct LifeRoot: View {
             // Let people finish editing both the weekly total and their area budget.
             if budgetExpanded, case .hours = firstWeekStep { return }
             let next = LifeFirstWeekStep.next(in: snapshot, preferredRoleID: firstWeekStep.roleID)
-            if next.chapter != firstWeekStep.chapter { firstWeekStoryOpen = true }
+            if next.chapter != firstWeekStep.chapter {
+                firstWeekStoryOpen = true
+                let defaults = UserDefaults.standard
+                if firstWeekStep == .area, next.roleID != nil,
+                   defaults.string(forKey: LifeFirstWeekStep.pendingProfileKey) == scope.profileID {
+                    defaults.set(scope.weekKey, forKey: LifeFirstWeekStep.pendingWeekKey)
+                }
+            }
             self.firstWeekStep = next
         } else if canOfferFirstWeek && !checkedFirstWeekOffer {
             checkedFirstWeekOffer = true
             let defaults = UserDefaults.standard
             let pendingProfile = defaults.string(forKey: LifeFirstWeekStep.pendingProfileKey)
+            let pendingWeek = defaults.string(forKey: LifeFirstWeekStep.pendingWeekKey)
+            let resumes = pendingProfile == scope.profileID && (pendingWeek == nil || pendingWeek == scope.weekKey)
             let empty = snapshot.isUntouchedFirstRun
-            guard planner.recoveryNotice == nil, pendingProfile == scope.profileID || (pendingProfile == nil && empty)
-                else { return }
+            guard planner.recoveryNotice == nil, resumes || (pendingProfile == nil && empty) else { return }
             firstWeekScope = scope
             firstWeekStoryOpen = true
-            if pendingProfile != nil, !empty {
+            if resumes, pendingWeek == scope.weekKey || !empty {
                 firstWeekStep = .next(in: snapshot)
             }
             defaults.set(scope.profileID, forKey: LifeFirstWeekStep.pendingProfileKey)
@@ -490,6 +498,7 @@ struct LifeRoot: View {
     private func finishFirstWeek() {
         UserDefaults.standard.set(true, forKey: LifeFirstWeekStep.handledKey)
         UserDefaults.standard.removeObject(forKey: LifeFirstWeekStep.pendingProfileKey)
+        UserDefaults.standard.removeObject(forKey: LifeFirstWeekStep.pendingWeekKey)
         dismissFirstWeek()
     }
 

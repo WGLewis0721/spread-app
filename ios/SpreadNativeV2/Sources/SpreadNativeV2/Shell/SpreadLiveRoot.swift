@@ -40,6 +40,7 @@ public struct SpreadLiveRoot: View {
            ProcessInfo.processInfo.arguments.contains("-SpreadResetFirstWeekGuide") {
             UserDefaults.standard.removeObject(forKey: LifeFirstWeekStep.handledKey)
             UserDefaults.standard.removeObject(forKey: LifeFirstWeekStep.pendingProfileKey)
+            UserDefaults.standard.removeObject(forKey: LifeFirstWeekStep.pendingWeekKey)
             UserDefaults.standard.removeObject(forKey: LifeFirstWeekStep.launchCountKey)
             UserDefaults.standard.removeObject(forKey: SpreadReleaseNotes.lastSeenKey)
         }

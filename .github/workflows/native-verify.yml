@@ -218,7 +218,8 @@ jobs:
                    testCapacityUsesRealStoreAndSurvivesRelaunch)
           elif [[ "$JOURNEYS" == first-week ]]; then
             tests=(testFreshLifeGuideCanBeSkippedAndReopenedFromMore
-                   testFirstWeekGuideBuildsARealPlan testFirstWeekFailedSaveLeavesDraftAndStepAvailable)
+                   testFirstWeekGuideBuildsARealPlan testFirstWeekFailedSaveLeavesDraftAndStepAvailable
+                   testFirstWeekResumesAtHoursAfterAnAreaWasSaved)
           elif [[ "$JOURNEYS" == v2-capture-audit ]]; then
             tests=(testV2QuickTimeCaptureAndPause testV2BaselineLifeNotesAndFocus testV2SyntheticLiveActivityRoute)
           else
