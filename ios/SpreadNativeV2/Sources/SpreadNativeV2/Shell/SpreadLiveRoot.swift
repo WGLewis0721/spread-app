@@ -157,19 +157,21 @@ public struct SpreadLiveRoot: View {
             }
         }
         .task(id: planner.snapshot != nil) {
-            // Count a launch only once the plan is on screen, so a launch that dies while loading is not spent.
-            if planner.snapshot != nil, !countedLaunch {
-                countedLaunch = true
-                let defaults = UserDefaults.standard
+            guard let state = planner.state else { return }
+            let defaults = UserDefaults.standard
+            let shouldStartGuide = canOfferFirstWeek && planner.recoveryNotice == nil && planner.saveFailure == nil
+                && LifeFirstWeekStep.canStart(in: state.envelope.snapshot, profileID: state.envelope.profileId,
+                                              defaults: defaults)
+            if !countedLaunch {
+                // Save eligibility before counting the launch so quitting during startup cannot bypass the guide.
+                if shouldStartGuide {
+                    defaults.set(state.envelope.profileId, forKey: LifeFirstWeekStep.pendingProfileKey)
+                }
                 defaults.set(defaults.integer(forKey: LifeFirstWeekStep.launchCountKey) + 1,
                              forKey: LifeFirstWeekStep.launchCountKey)
+                countedLaunch = true
             }
-            guard let state = planner.state else { return }
-            // Resolve fresh-install routing before choosing either of the normal launch presentations.
-            if canOfferFirstWeek, planner.recoveryNotice == nil, planner.saveFailure == nil,
-               LifeFirstWeekStep.canStart(in: state.envelope.snapshot, profileID: state.envelope.profileId,
-                                          defaults: .standard) { return }
-            guard firstWeekReplay == 0 else { return }
+            guard !shouldStartGuide, firstWeekReplay == 0 else { return }
             presentPendingDailyRitual()
             guard sheet == nil, whatsNew == nil, dailyRitual == nil else { return }
             let unseen = SpreadReleaseNotes.unseen(
