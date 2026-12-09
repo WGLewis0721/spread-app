@@ -644,6 +644,7 @@ struct LifeRoot: View {
             focusedRole = nil
             budgetExpanded = true
         }
+        LifeFeedback.selection()
     }
 
     private func budgetEditor(_ snapshot: PlannerSnapshot, onDone: (() -> Void)? = nil) -> some View {
