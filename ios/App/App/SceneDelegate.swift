@@ -1,6 +1,15 @@
 import UIKit
 import Capacitor
+#if DEBUG
+import SpreadNativeV2
+#endif
 class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+    #if DEBUG
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        SpreadCaptureProbeLauncher.startIfRequested()
+        SpreadCalendarProbeLauncher.startIfRequested()
+    }
+    #endif
     var window: UIWindow?
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {

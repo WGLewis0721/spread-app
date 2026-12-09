@@ -21,7 +21,7 @@ export function installBrowser(): FakeStorage {
   Object.assign(globalThis, {
     localStorage: storage,
     window: { setTimeout, clearTimeout, addEventListener() {}, matchMedia: () => ({ matches: false }), dispatchEvent() {} },
-    document: { querySelector: () => null, documentElement: { setAttribute() {}, style: { setProperty() {}, removeProperty() {} } }, addEventListener() {} },
+    document: { querySelector: () => null, documentElement: { setAttribute() {}, removeAttribute() {}, style: { setProperty() {}, removeProperty() {} } }, addEventListener() {} },
   });
   return storage;
 }
