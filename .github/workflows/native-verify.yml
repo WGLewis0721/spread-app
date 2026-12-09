@@ -17,7 +17,7 @@ on:
       journeys:
         description: Simulator test selection
         type: choice
-        options: [regression, visual-audit, v2-capture-audit]
+        options: [regression, visual-audit, v2-capture-audit, durability, first-week]
         default: regression
       appearance:
         description: Simulator appearance
@@ -213,6 +213,12 @@ jobs:
           if [[ "$JOURNEYS" == visual-audit ]]; then
             tests=(testAuditWeekReview testAuditWeekAhead testAuditJourney testAuditRitualValidationError
                    testWeekReviewHoldResumesAndHandoffNeedsAnExplicitTap)
+          elif [[ "$JOURNEYS" == durability ]]; then
+            tests=(testLifeDeleteThroughDetailsRestoresExactAreaWithUndo
+                   testCapacityUsesRealStoreAndSurvivesRelaunch)
+          elif [[ "$JOURNEYS" == first-week ]]; then
+            tests=(testFreshLifeGuideCanBeSkippedAndReopenedFromMore
+                   testFirstWeekGuideBuildsARealPlan testFirstWeekFailedSaveLeavesDraftAndStepAvailable)
           elif [[ "$JOURNEYS" == v2-capture-audit ]]; then
             tests=(testV2QuickTimeCaptureAndPause testV2BaselineLifeNotesAndFocus testV2SyntheticLiveActivityRoute)
           else
