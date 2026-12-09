@@ -49,3 +49,18 @@ enum LifeCalendarRules {
         }.map(\.element)
     }
 }
+
+/// A save may advance only the Week Ahead form that submitted it. Following-week
+/// navigation is the one request allowed to finish with a different displayed week.
+struct LifeWeekAheadRequestContext: Equatable {
+    let profileId: String
+    let sessionId: String
+    let weekKey: String
+    let draft: UUID
+
+    func accepts(_ current: Self?, followingWeek: String? = nil) -> Bool {
+        guard let current else { return false }
+        return profileId == current.profileId && sessionId == current.sessionId
+            && draft == current.draft && current.weekKey == (followingWeek ?? weekKey)
+    }
+}

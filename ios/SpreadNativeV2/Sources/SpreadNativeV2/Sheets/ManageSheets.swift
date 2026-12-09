@@ -506,6 +506,7 @@ struct MoreSheet: View {
     @State private var showWhatsNew = false
     @State private var showReminders = false
     @State private var showFocusTimer = false
+    @State private var showQuickTime = false
     private struct WeekReview: Identifiable {
         let snapshot: PlannerSnapshot
         var id: String { snapshot.weekKey }
@@ -640,6 +641,15 @@ struct MoreSheet: View {
 
                         VStack(alignment: .leading, spacing: 6) {
                             sectionLabel("Focus and reminders")
+                            Button { showQuickTime = true } label: {
+                                Label("Quick Time and imports", systemImage: "clock")
+                                    .font(.subheadline.weight(.semibold))
+                                    .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+                                    .padding(.horizontal, Spread.space3)
+                                    .background(LifePalette.surface, in: RoundedRectangle(cornerRadius: Spread.radiusRow))
+                            }
+                            .buttonStyle(.spreadPress)
+                            .accessibilityIdentifier("more-quick-time")
                             Button { showFocusTimer = true } label: {
                                 Label { Text("Focus timer") } icon: { SpreadIcon(name: "lucide-timer", size: 18) }
                                     .font(.subheadline.weight(.semibold))
@@ -833,6 +843,7 @@ struct MoreSheet: View {
                                           roles: snapshot.roles, preferredRoleId: nil)
                 }
             }
+            .sheet(isPresented: $showQuickTime) { SpreadQuickTimeSheet(planner: planner) }
             .fullScreenCover(item: $weekReview, onDismiss: {
                 if openAheadAfterReview {
                     openAheadAfterReview = false

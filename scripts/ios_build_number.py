@@ -36,7 +36,7 @@ def select_build(latest_apple: str, codemagic_build: str) -> int:
 
 def patch_project(path: Path, selected: int) -> None:
     before = path.read_text(encoding="utf-8")
-    # The app has Debug/Release versions. A WidgetKit extension adds two more.
+    # The app and each embedded extension have Debug/Release versions.
     # All bundled executables must use the same selected App Store build number.
     widget_targets = len(re.findall(
         r"\bPRODUCT_BUNDLE_IDENTIFIER = com\.graymatter\.spread\.widget;",
@@ -46,12 +46,16 @@ def patch_project(path: Path, selected: int) -> None:
         r"\bPRODUCT_BUNDLE_IDENTIFIER = com\.graymatter\.spread;",
         before,
     ))
-    if widget_targets:
-        if widget_targets != 2 or app_targets != 2:
+    share_targets = len(re.findall(
+        r"\bPRODUCT_BUNDLE_IDENTIFIER = com\.graymatter\.spread\.calendar-share;",
+        before,
+    ))
+    if widget_targets or share_targets:
+        if widget_targets != 2 or app_targets != 2 or share_targets not in (0, 2):
             raise ValueError(
-                "Expected two App and two SpreadWidget build configurations; no changes made"
+                "Expected two configurations per app and embedded extension; no changes made"
             )
-        expected = 4
+        expected = app_targets + widget_targets + share_targets
     else:
         expected = 2  # Preserve support for the original two-configuration app.
     after, changes = re.subn(
