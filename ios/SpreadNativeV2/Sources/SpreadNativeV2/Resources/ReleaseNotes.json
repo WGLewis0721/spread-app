@@ -2,6 +2,15 @@
   "formatVersion": 1,
   "releases": [
     {
+      "id": "notes-bfde5ae4e73b",
+      "version": "1.0",
+      "date": "2026-12-09",
+      "title": "Recent updates",
+      "changes": [
+        "First Week setup stays on its own screens. If you leave and come back, Spread picks up where you left off."
+      ]
+    },
+    {
       "id": "notes-5b500aa85359",
       "version": "1.0",
       "date": "2026-12-09",
@@ -173,5 +182,5 @@
       ]
     }
   ],
-  "lastProcessedCommit": "5b500aa85359ef5c9b34cff934d3c4947b85d099"
+  "lastProcessedCommit": "bfde5ae4e73b91965d1c79ae7ac614d06df4550c"
 }
