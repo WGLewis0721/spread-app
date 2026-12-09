@@ -535,31 +535,17 @@ struct LifeRoot: View {
         switch firstWeekEditor {
         case .area:
             NewSpreadSheet(planner: planner, onClose: closeFirstWeekEditor)
-        case .hours:
+        case .hours(let id):
             if let snapshot = planner.snapshot {
-                ScrollView {
-                    budgetEditor(snapshot, onDone: closeFirstWeekEditor)
-                        .frame(maxWidth: 620).padding(Spread.space4).frame(maxWidth: .infinity)
-                }
-                .scrollDismissesKeyboard(.interactively)
-                .foregroundStyle(LifePalette.ink)
-                .tint(LifePalette.accent)
-                .background(LifePalette.canvas.ignoresSafeArea())
+                firstWeekBudgetEditor(snapshot, roleID: id)
             }
         case .days(let id):
             LifeReserveSheet(planner: planner, roleId: id, onClose: closeFirstWeekEditor)
         case .task(let id):
             SpreadSheetStack(canvas: LifePalette.canvas) {
-                ScrollView {
-                    LifeQuickAdd(planner: planner, roleId: id, onOpenTask: { _, _ in closeFirstWeekEditor() },
-                                 onCancel: closeFirstWeekEditor)
-                        .padding(Spread.space4)
-                        .lifeSurface()
-                        .frame(maxWidth: 620).padding(Spread.space4).frame(maxWidth: .infinity)
-                }
-                .scrollDismissesKeyboard(.interactively)
-                .foregroundStyle(LifePalette.ink)
-                .navigationTitle("Add a task").navigationBarTitleDisplayMode(.inline)
+                LifeQuickAdd(planner: planner, roleId: id, onOpenTask: { _, _ in closeFirstWeekEditor() },
+                             onCancel: closeFirstWeekEditor)
+                    .navigationTitle("Add a task").navigationBarTitleDisplayMode(.inline)
             }
         case .complete, nil:
             LifeFirstWeekStory(chapter: firstWeekChapter, onAction: performFirstWeekAction,
@@ -676,7 +662,55 @@ struct LifeRoot: View {
         LifeFeedback.selection()
     }
 
-    private func budgetEditor(_ snapshot: PlannerSnapshot, onDone: (() -> Void)? = nil) -> some View {
+    private enum GuideBudgetTarget: Hashable {
+        case weeklyTotal, entry, areaHours, retry, done
+
+        var instruction: String {
+            switch self {
+            case .weeklyTotal: return "Tap the weekly total to set your hours."
+            case .entry: return "Enter your weekly hours, then tap Set."
+            case .areaHours: return "Tap the right arrow to give your Life area some hours."
+            case .retry: return "Tap Retry saving to keep your hours."
+            case .done: return "Tap Done to continue."
+            }
+        }
+    }
+
+    private func firstWeekBudgetEditor(_ snapshot: PlannerSnapshot, roleID: String) -> some View {
+        let capacity = snapshot.life?.capacityHours ?? 0
+        let areaHours = snapshot.roles.first { $0.id == roleID }?.hours ?? 0
+        let target: GuideBudgetTarget
+        if planner.saveFailure != nil {
+            target = .retry
+        } else if capacityEntryVisible {
+            target = .entry
+        } else if capacity <= 0 || (areaHours <= 0 && capacity - LifeBudgetBarMath.assigned(snapshot.roles) < 0.5) {
+            target = .weeklyTotal
+        } else {
+            target = areaHours > 0 ? .done : .areaHours
+        }
+
+        return ScrollViewReader { proxy in
+            ScrollView {
+                budgetEditor(snapshot, guideTarget: target)
+                    .frame(maxWidth: 620).padding(Spread.space4).frame(maxWidth: .infinity)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .firstWeekInstruction(target.instruction, onBack: closeFirstWeekEditor, backDisabled: planner.busy)
+            .foregroundStyle(LifePalette.ink)
+            .tint(LifePalette.accent)
+            .background(LifePalette.canvas.ignoresSafeArea())
+            .onChange(of: target, initial: true) { _, next in
+                switch next {
+                case .done, .areaHours, .retry:
+                    proxy.scrollTo(next, anchor: next == .done ? .top : .center)
+                case .weeklyTotal, .entry: break
+                }
+            }
+        }
+    }
+
+    private func budgetEditor(_ snapshot: PlannerSnapshot, guideTarget: GuideBudgetTarget? = nil) -> some View {
         let assigned = LifeBudgetBarMath.assigned(snapshot.roles)
         let capacity = snapshot.life?.capacityHours
         return VStack(alignment: .leading, spacing: 14) {
@@ -684,7 +718,7 @@ struct LifeRoot: View {
                 Text("Your weekly hours").font(.headline).accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button("Done") {
-                    if let onDone { onDone() }
+                    if guideTarget != nil { closeFirstWeekEditor() }
                     else {
                         withAnimation(reduceMotion ? nil : SpreadTactile.walletFocus) {
                             budgetExpanded = false
@@ -692,8 +726,10 @@ struct LifeRoot: View {
                     }
                 }
                 .frame(minHeight: Spread.minimumTarget)
-                .disabled(onDone != nil && planner.busy)
+                .disabled(guideTarget != nil && (guideTarget != .done || planner.busy))
                 .accessibilityIdentifier("life-budget-done")
+                .firstWeekSpotlight(guideTarget.map { $0 == .done })
+                .id(GuideBudgetTarget.done)
             }
             if snapshot.recurringPlans?.isEmpty == false {
                 Text("Changes here affect only this week. Edit repeating schedules in Planner.")
@@ -709,6 +745,7 @@ struct LifeRoot: View {
                     capacityInputFocused = true
                 },
                 valueIdentifier: "life-budget-capacity-value",
+                guideValue: guideTarget.map { $0 == .weeklyTotal },
                 leftDisabled: planner.busy || capacity == nil || (capacity ?? 0) - 1 < assigned,
                 rightDisabled: planner.busy || (capacity ?? 0) + 1 > 168,
                 leftLabel: "Remove one weekly hour",
@@ -725,7 +762,10 @@ struct LifeRoot: View {
                     .accessibilityIdentifier("life-budget-capacity-required")
             }
             if capacityEntryVisible {
-                HStack(spacing: 10) {
+                let entryLayout = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spread.space2))
+                    : AnyLayout(HStackLayout(spacing: 10))
+                entryLayout {
                     TextField("Weekly hours", text: $budgetCapacityText)
                         .keyboardType(.decimalPad)
                         .focused($capacityInputFocused)
@@ -753,6 +793,7 @@ struct LifeRoot: View {
                     .buttonStyle(.bordered)
                     .frame(minHeight: Spread.minimumTarget)
                 }
+                .firstWeekSpotlight(guideTarget.map { $0 == .entry })
             }
             HStack {
                 Text(SpreadHours.text(assigned) + "h budgeted")
@@ -785,6 +826,7 @@ struct LifeRoot: View {
                             .buttonStyle(.spreadPress)
                             .accessibilityLabel(spokenName)
                             .accessibilityAddTraits(traits)
+                            .disabled(guideTarget != nil && !isSelected)
                         }
                     }
                 }
@@ -797,6 +839,7 @@ struct LifeRoot: View {
                         value: SpreadHours.text(selected.hours) + "h",
                         detail: "This week",
                         valueIdentifier: "life-budget-role-value",
+                        guideIncrease: guideTarget.map { $0 == .areaHours },
                         leftDisabled: planner.busy ||
                             selected.hours - 0.5 < snapshot.placedHours(for: selected.id),
                         rightDisabled: planner.busy || capacity == nil ||
@@ -810,15 +853,18 @@ struct LifeRoot: View {
                 }
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("life-budget-role-controls")
+                .id(GuideBudgetTarget.areaHours)
             }
-            if let message = budgetError ?? (onDone == nil ? nil : (planner.error ?? planner.saveFailure)) {
+            if let message = budgetError ?? (guideTarget == nil ? nil : (planner.error ?? planner.saveFailure)) {
                 Text(message).font(.callout).foregroundStyle(Spread.danger)
                     .accessibilityIdentifier("life-budget-error")
             }
-            if onDone != nil && planner.saveFailure != nil {
+            if guideTarget == .retry {
                 Button("Retry saving") { Task { _ = await planner.send(["type": "retrySave"]) } }
                     .frame(minHeight: Spread.minimumTarget)
                     .disabled(planner.busy)
+                    .firstWeekSpotlight(true)
+                    .id(GuideBudgetTarget.retry)
             }
         }
         .padding(Spread.space4)
