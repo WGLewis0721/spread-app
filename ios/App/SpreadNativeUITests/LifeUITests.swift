@@ -167,6 +167,101 @@ final class LifeUITests: XCTestCase {
         XCTAssertNotEqual(app.state, .runningForeground)
     }
 
+    func testAuditActiveLifeControls() throws {
+        startLife(ritualFixture: true)
+        let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'life-card-'")).firstMatch
+        waitUntilHittable(card)
+        XCTAssertGreaterThanOrEqual(card.frame.width, 44)
+        XCTAssertGreaterThanOrEqual(card.frame.height, 44)
+        XCTAssertTrue(card.label.contains("weekly budget"))
+        card.tap()
+
+        let tasks = app.buttons["life-tasks-button"]
+        waitUntilHittable(tasks)
+        XCTAssertGreaterThanOrEqual(tasks.frame.height, 44)
+        XCTAssertEqual(card.value as? String, "Focused")
+        capture("accessibility-focused-life-card")
+        try app.performAccessibilityAudit(for: [.hitRegion, .clippedText])
+
+        navigate("week")
+        let month = app.descendants(matching: .any)
+            .matching(identifier: "life-week-month-toggle").firstMatch
+        waitUntilHittable(month)
+        capture("accessibility-week")
+        try app.performAccessibilityAudit(for: [.hitRegion, .clippedText])
+        month.tap()
+        capture("accessibility-month")
+        try app.performAccessibilityAudit(for: [.hitRegion, .clippedText])
+    }
+
+    func testAuditWeeklyTimeAndTaskNotebook() throws {
+        startLife(ritualFixture: true)
+        navigate("hours")
+        capture("accessibility-weekly-time")
+        try app.performAccessibilityAudit(for: [.hitRegion, .clippedText])
+        let done = app.buttons["life-budget-done"]
+        waitUntilHittable(done)
+        done.tap()
+
+        let card = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'life-card-'")).firstMatch
+        waitUntilHittable(card)
+        card.tap()
+        let tasks = app.buttons["life-tasks-button"]
+        waitUntilHittable(tasks)
+        tasks.tap()
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "life-task-notebook")
+            .firstMatch.waitForExistence(timeout: 10))
+        capture("accessibility-task-notebook")
+        try app.performAccessibilityAudit(for: [.hitRegion, .clippedText])
+    }
+
+    func testAuditMoreAndFocusTimer() throws {
+        startLife(ritualFixture: true)
+        app.buttons["life-more"].tap()
+        XCTAssertTrue(app.navigationBars["More"].waitForExistence(timeout: 10))
+        capture("accessibility-more")
+        try app.performAccessibilityAudit(for: [.hitRegion, .clippedText])
+        let focus = app.buttons["more-focus-timer"]
+        revealFirstWeekControl(focus)
+        focus.tap()
+        XCTAssertTrue(app.navigationBars["Focus Timer"].waitForExistence(timeout: 10))
+        capture("accessibility-focus")
+        try app.performAccessibilityAudit(for: [.hitRegion, .clippedText])
+    }
+
+    func testAuditGuideAtLargestText() throws {
+        launchEmptyFirstWeek(forceWelcome: true, largestText: true)
+        assertFirstWeekPrompt("Make room for what matters.")
+        let action = app.buttons["life-first-week-action"]
+        let skip = app.buttons["life-first-week-skip"]
+        XCTAssertGreaterThanOrEqual(action.frame.height, 44)
+        XCTAssertGreaterThanOrEqual(skip.frame.height, 44)
+        waitUntilHittable(action)
+        waitUntilHittable(skip)
+        capture("accessibility-first-week-largest-text")
+        try app.performAccessibilityAudit(for: [.hitRegion, .clippedText])
+    }
+
+    func testAuditRitualEntryScreens() throws {
+        for (route, screenshot) in [("more-week-in-review", "review"),
+                                    ("more-week-ahead", "ahead"), ("more-your-journey", "journey")] {
+            startLife(ritualFixture: true)
+            app.buttons["life-more"].tap()
+            let destination = app.buttons[route]
+            revealFirstWeekControl(destination)
+            destination.tap()
+            if route == "more-week-in-review" {
+                waitUntilHittable(app.buttons["week-review-continue"])
+            } else {
+                let title = route == "more-week-ahead" ? "Week Ahead" : "Your Journey"
+                XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 10))
+            }
+            capture("accessibility-ritual-" + screenshot)
+            try app.performAccessibilityAudit(for: [.hitRegion, .clippedText])
+        }
+    }
+
     func testAuditPlannerScreens() {
         startLife()
         let week = app.buttons["life-nav-week"]
@@ -622,9 +717,12 @@ final class LifeUITests: XCTestCase {
         capture("first-week-resumed-after-area")
     }
 
-    private func launchEmptyFirstWeek(forceWelcome: Bool, failedSave: String? = nil, savedArea: String? = nil) {
+    private func launchEmptyFirstWeek(forceWelcome: Bool, failedSave: String? = nil, savedArea: String? = nil, largestText: Bool = false) {
         app.launchArguments = ["-SpreadPauseReviewForAudit"]
         if forceWelcome { app.launchArguments += ["-SpreadResetFirstWeekGuide"] }
+        if largestText {
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        }
         if let failedSave { app.launchArguments += ["-SpreadFailSaveMarker", failedSave] }
         app.launchEnvironment = ["SPREAD_RITUAL_AUDIT_FIXTURE": savedArea ??
             #"{"currentWeek":"2026-11-16","hats":[],"weeks":{"2026-11-16":{"boxes":[],"allocations":[]}}}"#]
