@@ -351,7 +351,7 @@ private struct SpreadTimerProvider: TimelineProvider {
     typealias Entry = SpreadTimerEntry
 
     private func entry(at date: Date, state: SpreadFocusWidgetState?) -> Entry {
-        Entry(date: date, state: state, today: SpreadTodayStore.load(),
+        Entry(date: date, state: state, today: SpreadTodayStore.load(at: date),
               canStart: SpreadFocusStore.canStartFromWidget(now: date),
               startMinutes: SpreadFocusStore.loadChoice()?.plan.focusMinutes,
               block: SpreadDayPlanStore.nextBlock(now: date),
@@ -376,9 +376,9 @@ private struct SpreadTimerProvider: TimelineProvider {
         let now = Date()
         let state = SpreadFocusWidgetStore.load()
         // One entry now, and one at the deadline so a running face flips to "Next" or "Done" by itself.
-        let entries = (state?.timelineDates(from: now) ?? [now]).map { entry(at: $0, state: state) }
-        let tomorrow = Calendar.current.date(byAdding: .day, value: 1,
-            to: Calendar.current.startOfDay(for: now)) ?? now.addingTimeInterval(86400)
+        let dates = SpreadWidgetDates.dailyTimeline(state?.timelineDates(from: now) ?? [], from: now)
+        let entries = dates.map { entry(at: $0, state: state) }
+        let tomorrow = SpreadWidgetDates.nextDay(after: now)
         completion(Timeline(entries: entries, policy: .after(tomorrow)))
     }
 }

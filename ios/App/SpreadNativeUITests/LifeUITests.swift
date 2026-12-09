@@ -9,15 +9,19 @@ final class LifeUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    private func startLife(showWhatsNew: Bool = false, ritualFixture: Bool = false, withCapacity: Bool = true) {
+    private func startLife(showWhatsNew: Bool = false, ritualFixture: Bool = false, withCapacity: Bool = true,
+                           captureProbe: Bool = false, v2Audit: Bool = false, quickTimeAudit: Bool = false) {
         if app.state != .notRunning { app.terminate() }
-        let seen = showWhatsNew ? "test-previous-release" : "2026-11-11-life-week"
+        let seen = showWhatsNew ? "test-previous-release" :
+            (v2Audit ? "notes-35fdc1552a42" : "2026-11-11-life-week")
         app.launchArguments = ["-native.weekMonth.previewEnabled", "YES",
                                "-native.whatsNew.lastSeenRelease", seen] + EditorialArtTestMode.arguments
             + (ritualFixture ? ["-SpreadPauseReviewForAudit"] : [])
+            + (captureProbe ? ["-SpreadV2StartCaptureProbe"] : [])
         app.launchEnvironment = ritualFixture ? [
-            "SPREAD_RITUAL_AUDIT_FIXTURE": ritualData(withCapacity: withCapacity)
+            "SPREAD_RITUAL_AUDIT_FIXTURE": ritualData(withCapacity: withCapacity, withNotes: v2Audit)
         ] : [:]
+        if quickTimeAudit { app.launchEnvironment["SPREAD_V2_CAPTURE_AUDIT"] = UUID().uuidString }
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "life-root").firstMatch
             .waitForExistence(timeout: 90), "The opted-in native Life root did not load.")
@@ -26,6 +30,44 @@ final class LifeUITests: XCTestCase {
             if done.waitForExistence(timeout: 4) { done.tap() }
             waitUntilHittable(app.buttons["life-more"])
         }
+    }
+
+    func testV2QuickTimeCaptureAndPause() {
+        startLife(ritualFixture: true, v2Audit: true, quickTimeAudit: true)
+        app.buttons["life-more"].tap()
+        let quickTime = app.buttons["more-quick-time"]
+        for _ in 0..<5 where !quickTime.isHittable { app.swipeUp() }
+        waitUntilHittable(quickTime)
+        quickTime.tap()
+        let picker = app.buttons["quick-time-area"]
+        waitUntilHittable(picker)
+        picker.tap()
+        let work = app.buttons["Work"].firstMatch
+        if work.exists { work.tap() } else { app.staticTexts["Work"].firstMatch.tap() }
+        let log = app.buttons["quick-time-log-15"]
+        waitUntilHittable(log)
+        capture("audit-v2-quick-time-before-log")
+        log.tap()
+        let actual = app.descendants(matching: .any).matching(identifier: "quick-time-actual-total").firstMatch
+        let updated = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            actual.exists && actual.value as? String == "15 minutes"
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [updated], timeout: 15), .completed,
+                       "The receipt did not update actual time to 15 minutes.")
+        capture("audit-v2-quick-time-actual-balance")
+        let start = app.buttons["quick-time-start"]
+        for _ in 0..<3 where !start.isHittable { app.swipeUp() }
+        waitUntilHittable(start)
+        start.tap()
+        let pause = app.buttons["quick-time-pause"]
+        waitUntilHittable(pause)
+        pause.tap()
+        XCTAssertTrue(app.buttons["quick-time-resume"].waitForExistence(timeout: 10))
+        capture("audit-v2-quick-time-paused")
+        let discard = app.buttons["quick-time-discard"]
+        waitUntilHittable(discard)
+        discard.tap()
+        waitUntilHittable(app.buttons["quick-time-start"])
     }
 
     private func waitUntilHittable(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
@@ -51,10 +93,78 @@ final class LifeUITests: XCTestCase {
     }
 
     private func capture(_ title: String) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
+        capture(title, screenshot: app.screenshot())
+    }
+
+    private func capture(_ title: String, screenshot: XCUIScreenshot) {
+        let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = title
         attachment.lifetime = .keepAlways
         add(attachment)
+    }
+
+    func testV2BaselineLifeNotesAndFocus() {
+        startLife(ritualFixture: true, v2Audit: true)
+        let work = app.descendants(matching: .any).matching(identifier: "life-card-work").firstMatch
+        if !work.waitForExistence(timeout: 25) {
+            capture("audit-v2-baseline-startup-delay")
+            // A cold simulator sometimes reaches the native shell before the seeded planner loads.
+            startLife(ritualFixture: true, v2Audit: true)
+        }
+        XCTAssertTrue(work.waitForExistence(timeout: 40), "The audit fixture did not reach the native planner.")
+        // The center of a collapsed card is covered by the next card. Tap its exposed strip.
+        let strip = work.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.07))
+        capture("audit-v2-baseline-stack")
+        strip.tap()
+        let taskList = app.buttons["life-tasks-button"]
+        if !taskList.waitForExistence(timeout: 5), work.exists { strip.tap() }
+        for _ in 0..<3 where taskList.exists && !taskList.isHittable { app.swipeUp() }
+        waitUntilHittable(taskList)
+        capture("audit-v2-baseline-life")
+        taskList.tap()
+
+        let task = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Share the proposal")).firstMatch
+        waitUntilHittable(task)
+        task.tap()
+        let noteEditor = app.descendants(matching: .any).matching(identifier: "content-notes").firstMatch
+        XCTAssertTrue(noteEditor.waitForExistence(timeout: 10))
+        capture("audit-v2-baseline-notes")
+        let done = app.buttons["task-sheet-done"]
+        waitUntilHittable(done)
+        done.tap()
+
+        waitUntilHittable(taskList)
+        if taskList.value as? String == "Open" { taskList.tap() }
+        let focus = app.buttons["life-focus-timer"]
+        for _ in 0..<3 where !focus.isHittable { app.swipeUp() }
+        waitUntilHittable(focus)
+        focus.tap()
+        XCTAssertTrue(app.buttons["focus-start"].waitForExistence(timeout: 10))
+        capture("audit-v2-baseline-focus")
+    }
+
+    func testV2SyntheticLiveActivityRoute() {
+        startLife(ritualFixture: true, captureProbe: true, v2Audit: true)
+        XCUIDevice.shared.press(.home)
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let island = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.035))
+        island.press(forDuration: 1)
+        let action = springboard.buttons["Test action"].firstMatch
+        let available = action.waitForExistence(timeout: 8)
+        capture(available ? "audit-v2-activity-ready" : "audit-v2-activity-unavailable", screenshot: XCUIScreen.main.screenshot())
+        XCTAssertTrue(available, "The simulator did not expose the synthetic Dynamic Island button.")
+        action.tap()
+        let feedback = springboard.staticTexts.matching(NSPredicate(format: "label IN %@",
+            ["Test action recorded", "Test storage unavailable"])).firstMatch
+        let responded = feedback.waitForExistence(timeout: 12)
+        let savedMarker = responded && feedback.label == "Test action recorded"
+        let name = savedMarker ? "audit-v2-activity-recorded" :
+            (responded ? "audit-v2-activity-storage-unavailable" : "audit-v2-activity-after-tap")
+        capture(name,
+                screenshot: XCUIScreen.main.screenshot())
+        // Installed route verification checks a truthful response. Shared durability is a separate device gate.
+        XCTAssertTrue(responded, "The expanded activity gave no feedback. See the probe logs and screenshot.")
+        XCTAssertNotEqual(app.state, .runningForeground)
     }
 
     func testAuditActiveLifeControls() throws {
@@ -303,7 +413,7 @@ final class LifeUITests: XCTestCase {
         capture("audit-week-ahead-error")
     }
 
-    private func ritualData(withCapacity: Bool) -> String {
+    private func ritualData(withCapacity: Bool, withNotes: Bool = false) -> String {
         let weeks = [
             ("2026-11-02", 4, 1, 1, 0),
             ("2026-11-09", 5, 2, 1, 1),
@@ -318,7 +428,13 @@ final class LifeUITests: XCTestCase {
             (date, workHours, homeHours, workDone, homeDone) in
             let boxes: [[String: Any]] = [
                 ["hatId": "work", "hours": 8, "tasks": (0..<workDone).map { index in
-                    ["id": "work-\(date)-\(index)", "text": ["Share the proposal", "Send the recap"][index], "done": true]
+                    var task: [String: Any] = [
+                        "id": "work-\(date)-\(index)", "text": ["Share the proposal", "Send the recap"][index], "done": true
+                    ]
+                    if withNotes && index == 0 {
+                        task["content"] = ["blocks": [["id": "v2-audit-note", "type": "notes", "text": "Send the draft before the review."]]]
+                    }
+                    return task
                 }],
                 ["hatId": "home", "hours": 4, "tasks": (0..<homeDone).map { _ in
                     ["id": "home-\(date)", "text": "Plan Sunday dinner", "done": true]
@@ -580,14 +696,35 @@ final class LifeUITests: XCTestCase {
         XCTAssertEqual(matchingCards.count, 1)
     }
 
-    private func launchEmptyFirstWeek(forceWelcome: Bool, failedSave: String? = nil, largestText: Bool = false) {
+    func testFirstWeekResumesAtHoursAfterAnAreaWasSaved() {
+        launchEmptyFirstWeek(forceWelcome: true)
+        app.buttons["life-first-week-action"].tap()
+        assertFirstWeekPrompt("What matters in your week?")
+        app.buttons["life-first-week-action"].tap()
+        let home = app.buttons["quick-life-home"]
+        waitUntilHittable(home)
+        home.tap()
+        let save = app.buttons["save-spreads"]
+        revealFirstWeekControl(save)
+        save.tap()
+        assertFirstWeekPrompt("Choose your weekly hours")
+        app.terminate()
+
+        // The simulator's isolated WebKit store is seeded with the saved area on relaunch.
+        let savedArea = #"{"currentWeek":"2026-11-16","hats":[{"id":"home","name":"Home","color":"#30B0C7","defaultHours":0,"category":"home"}],"weeks":{"2026-11-16":{"boxes":[{"hatId":"home","hours":0,"tasks":[]}],"allocations":[]}}}"#
+        launchEmptyFirstWeek(forceWelcome: false, savedArea: savedArea)
+        assertFirstWeekPrompt("Choose your weekly hours")
+        capture("first-week-resumed-after-area")
+    }
+
+    private func launchEmptyFirstWeek(forceWelcome: Bool, failedSave: String? = nil, savedArea: String? = nil, largestText: Bool = false) {
         app.launchArguments = ["-SpreadPauseReviewForAudit"]
         if forceWelcome { app.launchArguments += ["-SpreadResetFirstWeekGuide"] }
         if largestText {
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         }
         if let failedSave { app.launchArguments += ["-SpreadFailSaveMarker", failedSave] }
-        app.launchEnvironment = ["SPREAD_RITUAL_AUDIT_FIXTURE":
+        app.launchEnvironment = ["SPREAD_RITUAL_AUDIT_FIXTURE": savedArea ??
             #"{"currentWeek":"2026-11-16","hats":[],"weeks":{"2026-11-16":{"boxes":[],"allocations":[]}}}"#]
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "life-root")
@@ -595,7 +732,7 @@ final class LifeUITests: XCTestCase {
         // A first launch opens the newest patch notes above the guide. Close them to reach the guide.
         let notes = app.buttons["whats-new-done"]
         if notes.waitForExistence(timeout: 6) { notes.tap() }
-        if forceWelcome {
+        if forceWelcome || savedArea != nil {
             let story = app.descendants(matching: .any).matching(identifier: "life-first-week-story").firstMatch
             XCTAssertTrue(story.waitForExistence(timeout: 30))
         } else {

@@ -1,5 +1,6 @@
 #if os(iOS)
 import SwiftUI
+import UIKit
 
 /// The native planner shell. SwiftUI owns every visible pixel; the WebKit planner stays headless and is the
 /// only writer (every change is an awaited intent through `LivePlanner.send`).
@@ -39,6 +40,7 @@ public struct SpreadLiveRoot: View {
            ProcessInfo.processInfo.arguments.contains("-SpreadResetFirstWeekGuide") {
             UserDefaults.standard.removeObject(forKey: LifeFirstWeekStep.handledKey)
             UserDefaults.standard.removeObject(forKey: LifeFirstWeekStep.pendingProfileKey)
+            UserDefaults.standard.removeObject(forKey: LifeFirstWeekStep.pendingWeekKey)
             UserDefaults.standard.removeObject(forKey: LifeFirstWeekStep.launchCountKey)
             UserDefaults.standard.removeObject(forKey: SpreadReleaseNotes.lastSeenKey)
         }
@@ -72,6 +74,18 @@ public struct SpreadLiveRoot: View {
                     SpreadDayPlanPublisher.publish(snapshot: snapshot, profileId: profile)
                 }
             }
+        }
+        .task(id: CaptureRefresh(revision: planner.state?.revision, active: scenePhase == .active, showNames: showNamesOutsideApp)) {
+            guard scenePhase == .active, planner.state != nil else { return }
+            await planner.reconcileCaptures(showNames: showNamesOutsideApp)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+            guard scenePhase == .active else { return }
+            Task { await planner.reconcileCaptures(showNames: showNamesOutsideApp) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: SpreadQuickTime.changed)) { _ in
+            guard scenePhase == .active else { return }
+            Task { await planner.reconcileCaptures(showNames: showNamesOutsideApp) }
         }
         .onChange(of: showNamesOutsideApp) { _, _ in
             SpreadFocusPreferences.publishFromApp()
@@ -134,6 +148,12 @@ public struct SpreadLiveRoot: View {
         }) { presentation in
             WhatsNewSheet(current: presentation.notes)
         }
+    }
+
+    private struct CaptureRefresh: Equatable {
+        let revision: Int?
+        let active: Bool
+        let showNames: Bool
     }
 
     private var errorShown: Binding<Bool> {

@@ -7,12 +7,13 @@ enum LifeDestination: String, CaseIterable, Identifiable {
     var icon: String { self == .life ? "icon-spread-list" : self == .hours ? "icon-rollover" : "icon-week" }
 }
 private enum LifeLocalSheet: Identifiable {
-    case manage(String), reserve(String), priority(String), help
+    case manage(String), reserve(String), priority(String), actualTime(String), help
     var id: String {
         switch self {
         case .manage(let id): return "manage-" + id
         case .reserve(let id): return "reserve-" + id
         case .priority(let id): return "priority-" + id
+        case .actualTime(let id): return "actual-time-" + id
         case .help: return "help"
         }
     }
@@ -461,18 +462,26 @@ struct LifeRoot: View {
             // Let people finish editing both the weekly total and their area budget.
             if budgetExpanded, case .hours = firstWeekStep { return }
             let next = LifeFirstWeekStep.next(in: snapshot, preferredRoleID: firstWeekStep.roleID)
-            if next.chapter != firstWeekStep.chapter { firstWeekStoryOpen = true }
+            if next.chapter != firstWeekStep.chapter {
+                firstWeekStoryOpen = true
+                let defaults = UserDefaults.standard
+                if firstWeekStep == .area, next.roleID != nil,
+                   defaults.string(forKey: LifeFirstWeekStep.pendingProfileKey) == scope.profileID {
+                    defaults.set(scope.weekKey, forKey: LifeFirstWeekStep.pendingWeekKey)
+                }
+            }
             self.firstWeekStep = next
         } else if canOfferFirstWeek && !checkedFirstWeekOffer {
             checkedFirstWeekOffer = true
             let defaults = UserDefaults.standard
             let pendingProfile = defaults.string(forKey: LifeFirstWeekStep.pendingProfileKey)
+            let pendingWeek = defaults.string(forKey: LifeFirstWeekStep.pendingWeekKey)
+            let resumes = pendingProfile == scope.profileID && (pendingWeek == nil || pendingWeek == scope.weekKey)
             let empty = snapshot.isUntouchedFirstRun
-            guard planner.recoveryNotice == nil, pendingProfile == scope.profileID || (pendingProfile == nil && empty)
-                else { return }
+            guard planner.recoveryNotice == nil, resumes || (pendingProfile == nil && empty) else { return }
             firstWeekScope = scope
             firstWeekStoryOpen = true
-            if pendingProfile != nil, !empty {
+            if resumes, pendingWeek == scope.weekKey || !empty {
                 firstWeekStep = .next(in: snapshot)
             }
             defaults.set(scope.profileID, forKey: LifeFirstWeekStep.pendingProfileKey)
@@ -489,6 +498,7 @@ struct LifeRoot: View {
     private func finishFirstWeek() {
         UserDefaults.standard.set(true, forKey: LifeFirstWeekStep.handledKey)
         UserDefaults.standard.removeObject(forKey: LifeFirstWeekStep.pendingProfileKey)
+        UserDefaults.standard.removeObject(forKey: LifeFirstWeekStep.pendingWeekKey)
         dismissFirstWeek()
     }
 
@@ -845,6 +855,20 @@ struct LifeRoot: View {
             .foregroundStyle(LifePalette.ink)
             .buttonStyle(.spreadPress)
             .accessibilityIdentifier("life-focus-timer")
+            if let context = planner.captureContext, context.week == snapshot.weekKey,
+               let area = context.destinations.first(where: { $0.id == role.id }) {
+                Button {
+                    localSheet = .actualTime(role.id)
+                } label: {
+                    let balance = area.budgetSeconds - area.actualSeconds
+                    Label("\(SpreadQuickTime.duration(balance)) \(balance < 0 ? "over budget" : "left to spend")", systemImage: "clock.badge.checkmark")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: Spread.minimumTarget, alignment: .leading)
+                }
+                .foregroundStyle(LifePalette.ink)
+                .buttonStyle(.spreadPress)
+                .accessibilityIdentifier("life-actual-time")
+            }
             Button {
                 openBudget(for: role.id)
             } label: {
@@ -1215,6 +1239,7 @@ struct LifeRoot: View {
         case .manage(let id): LifeManageSheet(planner: planner, roleId: id)
         case .reserve(let id): LifeReserveSheet(planner: planner, roleId: id)
         case .priority(let id): LifePrioritySheet(planner: planner, roleId: id)
+        case .actualTime(let id): SpreadQuickTimeSheet(planner: planner, area: id)
         case .help: LifeGestureHelp()
         }
     }

@@ -62,3 +62,22 @@ final class LifeCalendarRulesTests: XCTestCase {
     }
 
 }
+
+
+final class LifeWeekAheadRequestContextTests: XCTestCase {
+    func testAcknowledgementStaysWithTheSubmittingFormAcrossDelayedResponses() {
+        let draft = UUID()
+        let week = "2026-11-16"
+        let following = "2026-11-23"
+        let submitted = LifeWeekAheadRequestContext(profileId: "p", sessionId: "s", weekKey: week, draft: draft)
+        XCTAssertTrue(submitted.accepts(submitted))
+        XCTAssertFalse(submitted.accepts(nil))
+        let moved = LifeWeekAheadRequestContext(profileId: "p", sessionId: "s", weekKey: following, draft: draft)
+        XCTAssertFalse(submitted.accepts(moved))
+        XCTAssertTrue(submitted.accepts(moved, followingWeek: following))
+        XCTAssertFalse(submitted.accepts(submitted, followingWeek: following))
+        XCTAssertFalse(submitted.accepts(.init(profileId: "p", sessionId: "new", weekKey: week, draft: draft)))
+        XCTAssertFalse(submitted.accepts(.init(profileId: "other", sessionId: "s", weekKey: week, draft: draft)))
+        XCTAssertFalse(submitted.accepts(.init(profileId: "p", sessionId: "s", weekKey: week, draft: UUID())))
+    }
+}
