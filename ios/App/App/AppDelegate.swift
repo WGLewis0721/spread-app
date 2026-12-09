@@ -1,6 +1,7 @@
 import UIKit
 import Capacitor
 import UserNotifications
+import SpreadNativeV2
 
 @UIApplicationMain
 class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterDelegate {
@@ -16,9 +17,22 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
                                 didReceive response: UNNotificationResponse,
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
         defer { completionHandler() }
-        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
-              response.notification.request.content.userInfo["destination"] as? String == "today" else { return }
-        Task { @MainActor in SceneDelegate.requestToday() }
+        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier else { return }
+        let identifier = response.notification.request.identifier
+        Task { @MainActor in
+            if let ritual = SpreadDailyRitual(rawValue: identifier) {
+                SceneDelegate.requestDailyRitual(ritual)
+            } else if identifier == "spread.focus.finished" {
+                SceneDelegate.requestFocus()
+            }
+        }
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                willPresent notification: UNNotification,
+                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        // Surface rituals quietly when Spread is already open. Focus updates inside the timer.
+        completionHandler(SpreadDailyRitual(rawValue: notification.request.identifier) != nil ? [.list] : [])
     }
 
     func applicationWillResignActive(_ application: UIApplication) {

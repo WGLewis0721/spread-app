@@ -660,7 +660,7 @@ struct MoreSheet: View {
                             .buttonStyle(.spreadPress)
                             .accessibilityIdentifier("more-focus-timer")
                             Button { showReminders = true } label: {
-                                Label { Text("Daily planning reminder") } icon: { SpreadIcon(name: "lucide-bell", size: 18) }
+                                Label { Text("Daily reminders") } icon: { SpreadIcon(name: "lucide-bell", size: 18) }
                                     .font(.subheadline.weight(.semibold))
                                     .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                                     .padding(.horizontal, Spread.space3)

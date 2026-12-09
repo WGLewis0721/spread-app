@@ -40,6 +40,7 @@ struct LifeRoot: View {
     let onNewRole: () -> Void
     let canOfferFirstWeek: Bool
     let firstWeekReplay: Int
+    @Binding var ritualWeekDay: String?
     @AccessibilityFocusState private var navigationFocused: Bool
     @AccessibilityFocusState private var openerFocused: Bool
     @State private var destination: LifeDestination = .life
@@ -219,6 +220,9 @@ struct LifeRoot: View {
             firstWeekStoryOpen = true
             navigate(.life)
         }
+        .onChange(of: ritualWeekDay) { _, day in
+            if day != nil { navigate(.week) }
+        }
         .task { await planner.refresh() }
         .task(id: planner.snapshot != nil) {
             if planner.snapshot != nil {
@@ -371,7 +375,7 @@ struct LifeRoot: View {
                              onReserve: { localSheet = .reserve($0) },
                              onManage: { localSheet = .manage($0) }, onDelete: { _ in },
 
-                             selectedRole: $weekSelectedRole)
+                             selectedRole: $weekSelectedRole, ritualDay: $ritualWeekDay)
             }.accessibilityElement(children: .contain).accessibilityIdentifier("life-week-page")
         }
     }

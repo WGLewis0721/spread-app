@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { RecurringRequest } from "./recurring-plan.ts";
-import { isSpreadCategory, PLAN_WEEKDAYS, remainingHours, shiftWeek, type SpreadData, type TaskContent } from "./model.ts";
+import { isSpreadCategory, PLAN_WEEKDAYS, remainingHours, shiftWeek, weekKey, type SpreadData, type TaskContent } from "./model.ts";
 import { getSaveFacts } from "./local-status.ts";
 import { projectNativeV2, type NativeV2Envelope } from "./native-v2-projection.ts";
 import { flushSpread, previewLifePriority, retrySpreadSave, useSpread } from "./store.ts";
@@ -102,6 +102,7 @@ const action = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("restoreDeletedTask"), taskId: id }),
   z.strictObject({ type: z.literal("permanentlyDeleteTasks"), taskIds: z.array(id).min(1).max(1000) }),
   z.strictObject({ type: z.literal("readOverdueTasks"), today: day }),
+  z.strictObject({ type: z.literal("readTodayWeek"), dayOffset: z.literal(1).optional() }),
   z.strictObject({ type: z.literal("previewBulkOverdue"), today: day, targetDay: day, taskIds: z.array(id).min(1).max(1000) }),
   z.strictObject({ type: z.literal("bulkMoveOverdue"), today: day, targetDay: day, taskIds: z.array(id).min(1).max(1000) }),
   z.strictObject({ type: z.literal("reorderDayTask"), roleId: id, day, taskId: id, beforeId: id.nullable() }),
@@ -206,6 +207,7 @@ export type NativeReply = {
   exported?: { format: "text" | "html" | "docx"; content: string };
   /** Read-only role dots per ISO date for one month; never persisted and never part of planner state. */
   monthMarks?: Record<string, { colors: string[]; extra: number }>;
+  todayWeek?: NativeV2Envelope["snapshot"];
   deletedTasks?: { id: string; hatId: string; weekKey: string; deletedAt: number; task: { id: string; text: string; done: boolean } }[];
   overdueTasks?: { weekKey: string; hatId: string; day: string; task: { id: string; text: string; done: boolean } }[];
   bulkPreview?: { taskId: string; weekKey: string; hatId: string; targetAllocationId?: string; error?: string }[];
@@ -300,7 +302,7 @@ export function createNativeV2Dispatcher(sessionId: string, confirmCapture = (ke
     if (command.action.type === "monthMarks")
       return monthMarks(command, command.action.year, command.action.month, command.action.selectedRoleId, fail);
     // Volatile, read-only result sets: never cache task text in replay receipts.
-    if (["readDeletedTasks", "readOverdueTasks", "previewBulkOverdue", "previewLifePriority", "previewPlanAhead", "previewRecurringPlan", "previewWeekCopy"].includes(command.action.type))
+    if (["readTodayWeek", "readDeletedTasks", "readOverdueTasks", "previewBulkOverdue", "previewLifePriority", "previewPlanAhead", "previewRecurringPlan", "previewWeekCopy"].includes(command.action.type))
       return run(command, fail);
     const prior = requests.get(command.requestId);
     if (prior) {
@@ -382,7 +384,7 @@ export function createNativeV2Dispatcher(sessionId: string, confirmCapture = (ke
     if (command.expectedProfileId !== state.activeId) return fail("stale-profile");
     if (command.expectedWeek !== state.data.currentWeek) return fail("stale-week");
     if (command.expectedRevision !== revision) return fail("stale-revision");
-    if (getSaveFacts().failed && !["retrySave", "readTaskContent", "readDeletedTasks", "readOverdueTasks", "previewBulkOverdue", "previewLifePriority", "previewPlanAhead", "previewRecurringPlan", "previewWeekCopy"].includes(command.action.type))
+    if (getSaveFacts().failed && !["retrySave", "readTaskContent", "readTodayWeek", "readDeletedTasks", "readOverdueTasks", "previewBulkOverdue", "previewLifePriority", "previewPlanAhead", "previewRecurringPlan", "previewWeekCopy"].includes(command.action.type))
       return fail("save-unavailable");
     const a = command.action;
     if (a.type === "exportWeek") return fail("export-not-here");
@@ -406,6 +408,13 @@ export function createNativeV2Dispatcher(sessionId: string, confirmCapture = (ke
     if (a.type === "previewWeekCopy") {
       return { requestId: command.requestId, ok: true, state: read(),
         weekCopyPreview: state.previewWeekCopy(a.batch) };
+    }
+    if (a.type === "readTodayWeek") {
+      // Project today's saved week as a read. Missing weeks remain uncreated.
+      const date = new Date();
+      if (a.dayOffset === 1) date.setDate(date.getDate() + 1);
+      const todayWeek = projectNativeV2({ ...state.data, currentWeek: weekKey(date) }, state.activeId).snapshot;
+      return { requestId: command.requestId, ok: true, state: read(), todayWeek };
     }
     if (a.type === "readDeletedTasks") {
       return { requestId: command.requestId, ok: true, state: read(),

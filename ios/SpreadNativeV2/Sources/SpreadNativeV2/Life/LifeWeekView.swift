@@ -13,6 +13,7 @@ struct LifeWeekView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var selectedDate = ""
     @Binding var selectedRole: String?
+    @Binding var ritualDay: String?
     @GestureState private var dayTranslation: CGSize = .zero
     @State private var expanded = false
     @State private var inboxOpen = false
@@ -96,6 +97,11 @@ struct LifeWeekView: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("life-week-page")
         .onAppear { restoreProfile() }
+        .task(id: planner.busy ? nil : ritualDay) {
+            guard let day = ritualDay, !planner.busy else { return }
+            ritualDay = nil
+            choose(day)
+        }
         .onChange(of: profile) { _ in restoreProfile() }
         .onChange(of: snapshot.weekKey) { week in
             guard activeProfile == profile else { restoreProfile(); return }
@@ -427,6 +433,108 @@ struct LifeWeekView: View {
             guard accepted, planner.snapshot?.weekKey == targetWeek else { return }
             accept(iso)
             LifeFeedback.selection()
+        }
+    }
+}
+/// A notification opens a read-only review. An explicit Week action opens the editable plan.
+struct LifeDailyRitualSheet: View {
+    @ObservedObject var planner: LivePlanner
+    let ritual: SpreadDailyRitual
+    let openWeek: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var todayPlan: PlannerSnapshot?
+    @State private var tomorrowPlan: PlannerSnapshot?
+    @State private var loadedID: String?
+    @State private var retry = 0
+
+    private var today: String { PlannerDates.localISO() }
+    private var tomorrow: String { LifeCalendarRules.shiftDay(today, by: 1) }
+    private var readID: String {
+        let state = planner.state
+        return "\(state?.sessionId ?? "")|\(state?.envelope.profileId ?? "")|\(state?.revision ?? 0)|\(today)|\(retry)"
+    }
+
+    var body: some View {
+        SpreadSheetStack(canvas: LifePalette.canvas) {
+            List {
+                if loadedID != readID {
+                    ProgressView("Opening your plan...")
+                } else {
+                    if let todayPlan {
+                        if ritual == .evening {
+                            let roles = LifeCalendarRules.dailyRoles(todayPlan, day: today)
+                            let tasks = roles.flatMap { LifeCalendarRules.dailyTasks(todayPlan, day: today, roleId: $0.id) }
+                            Section("Today in review") {
+                                if tasks.isEmpty {
+                                    Text("No tasks were placed on today.")
+                                } else {
+                                    Text("\(tasks.filter(\.done).count) of \(tasks.count) planned tasks completed")
+                                }
+                            }
+                        }
+                        dayPlan(todayPlan, day: today, heading: ritual == .evening ? "Today" : nil)
+                    } else {
+                        Section("Today") { Text("Today's plan could not be opened.") }
+                    }
+                    if ritual == .evening {
+                        if let tomorrowPlan {
+                            dayPlan(tomorrowPlan, day: tomorrow, heading: "Tomorrow")
+                        } else {
+                            Section("Tomorrow") { Text("Tomorrow's plan could not be opened.") }
+                        }
+                    }
+                    Section {
+                        if todayPlan == nil || (ritual == .evening && tomorrowPlan == nil) {
+                            Button("Retry") { retry += 1 }
+                        }
+                        Button(ritual == .morning ? "Open today in Week" : "Plan tomorrow") {
+                            openWeek(ritual == .morning ? today : tomorrow)
+                        }
+                        .frame(minHeight: Spread.minimumTarget)
+                    }
+                }
+            }
+            .spreadListSurface()
+            .navigationTitle(ritual.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }.frame(minHeight: Spread.minimumTarget)
+                }
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in if phase == .active { retry += 1 } }
+        .task(id: readID) {
+            let origin = readID
+            let today = await planner.readReminderWeek()
+            let tomorrow = ritual == .evening ? await planner.readReminderWeek(tomorrow: true) : nil
+            guard !Task.isCancelled, readID == origin else { return }
+            todayPlan = today
+            tomorrowPlan = tomorrow
+            loadedID = origin
+        }
+    }
+
+    @ViewBuilder private func dayPlan(_ snapshot: PlannerSnapshot, day: String, heading: String?) -> some View {
+        let roles = LifeCalendarRules.dailyRoles(snapshot, day: day)
+        if let heading {
+            Section(heading) {
+                Text(roles.isEmpty ? "No hours planned." : PlannerDates.label(PlannerDates.date(day), pattern: "EEEE, MMMM d"))
+            }
+        } else if roles.isEmpty {
+            Text("No hours are planned for today.")
+        }
+        ForEach(roles) { role in
+            Section(role.name) {
+                let hours = snapshot.allocations.filter { $0.roleId == role.id && $0.day == day }
+                    .reduce(0) { $0 + $1.hours }
+                Text(SpreadHours.spoken(hours) + " planned")
+                ForEach(LifeCalendarRules.dailyTasks(snapshot, day: day, roleId: role.id)) { task in
+                    Label(task.text, systemImage: task.done ? "checkmark.circle" : "circle")
+                        .accessibilityValue(task.done ? "Completed" : "Open")
+                }
+            }
         }
     }
 }

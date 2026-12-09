@@ -262,6 +262,85 @@ final class LifeUITests: XCTestCase {
         }
     }
 
+    func testDailyRitualColdLaunchOpensMorningPlanBeforeReleaseNotes() throws {
+        try launchFromDailyRitual("spread.daily.planning")
+        XCTAssertTrue(app.navigationBars["Today’s Plan"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["Send the recap"].waitForExistence(timeout: 20))
+        XCTAssertFalse(app.staticTexts["Outline tomorrow"].exists)
+        XCTAssertFalse(app.buttons["whats-new-done"].exists)
+        capture("audit-daily-ritual-morning")
+    }
+
+    func testDailyRitualEveningShowsCompletionAndTomorrowPlan() throws {
+        try launchFromDailyRitual("spread.daily.reflection")
+        XCTAssertTrue(app.navigationBars["Evening Reflection"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["1 of 1 planned tasks completed"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["Outline tomorrow"].exists)
+        let plan = app.buttons["Plan tomorrow"]
+        revealFirstWeekControl(plan)
+        capture("audit-daily-ritual-evening")
+        plan.tap()
+        let week = app.descendants(matching: .any).matching(identifier: "life-week-page").firstMatch
+        XCTAssertTrue(week.waitForExistence(timeout: 20))
+        XCTAssertFalse(app.navigationBars["Evening Reflection"].exists)
+        capture("audit-daily-ritual-week-handoff")
+    }
+
+    func testDailyReminderSettingsOffersBothTimes() {
+        startLife(ritualFixture: true)
+        app.buttons["life-more"].tap()
+        let settings = app.buttons["spread-reminder-settings"]
+        revealFirstWeekControl(settings)
+        settings.tap()
+        XCTAssertTrue(app.navigationBars["Daily Reminders"].waitForExistence(timeout: 10))
+        for id in ["daily-reminder-toggle", "daily-reminder-time", "evening-reminder-time"] {
+            let control = app.descendants(matching: .any).matching(identifier: id).firstMatch
+            XCTAssertTrue(control.waitForExistence(timeout: 10), "Missing reminder setting: \(id)")
+        }
+        capture("audit-daily-ritual-settings")
+    }
+
+    private func launchFromDailyRitual(_ ritual: String) throws {
+        if app.state != .notRunning { app.terminate() }
+        let calendar = Calendar(identifier: .gregorian)
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = calendar
+        formatter.timeZone = .current
+        formatter.dateFormat = "yyyy-MM-dd"
+        let dates = [Date(), calendar.date(byAdding: .day, value: 1, to: Date())!]
+        var weeks: [String: [String: Any]] = [:]
+        var firstWeek = ""
+        for (index, date) in dates.enumerated() {
+            let offset = (calendar.component(.weekday, from: date) + 5) % 7
+            let start = calendar.date(byAdding: .day, value: -offset, to: date)!
+            let week = formatter.string(from: start)
+            if firstWeek.isEmpty { firstWeek = week }
+            let id = "slot-\(index)"
+            let allocation: [String: Any] = ["id": id, "hatId": "work", "day": formatter.string(from: date),
+                                                   "hours": 1, "order": 0]
+            let task: [String: Any] = ["id": "task-\(index)", "allocationId": id,
+                                             "text": index == 0 ? "Send the recap" : "Outline tomorrow",
+                                             "done": index == 0]
+            let saved = weeks[week]
+            let slots = (saved?["allocations"] as? [[String: Any]] ?? []) + [allocation]
+            let boxes = saved?["boxes"] as? [[String: Any]]
+            let tasks = (boxes?.first?["tasks"] as? [[String: Any]] ?? []) + [task]
+            let box: [String: Any] = ["hatId": "work", "hours": 4, "tasks": tasks]
+            weeks[week] = ["boxes": [box], "allocations": slots, "life": ["version": 1, "capacityHours": 12]]
+        }
+        let plan: [String: Any] = ["currentWeek": firstWeek, "weeks": weeks, "hats": [
+            ["id": "work", "name": "Work", "defaultHours": 4, "color": "#34C759", "category": "work"]
+        ]]
+        let fixture = try JSONSerialization.data(withJSONObject: plan)
+        // An unseen release tests that a cold-start reminder takes precedence over automatic release notes.
+        app.launchArguments = ["-native.whatsNew.lastSeenRelease", "unseen-ritual-fixture",
+                               "-native.reminder.enabled", "NO"]
+        app.launchEnvironment = ["SPREAD_RITUAL_AUDIT_FIXTURE": String(decoding: fixture, as: UTF8.self),
+                                 "SPREAD_AUDIT_DAILY_RITUAL": ritual]
+        app.launch()
+    }
+
     func testAuditPlannerScreens() {
         startLife()
         let week = app.buttons["life-nav-week"]

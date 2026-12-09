@@ -1,5 +1,6 @@
 #if os(iOS)
 import SwiftUI
+import UIKit
 
 /// One optional focus session at a time, independently of hour budgets and task status. The person starts each
 /// focus round, and each break, by tapping. Spread never starts one for them.
@@ -21,6 +22,9 @@ struct SpreadFocusTimerSheet: View {
     @State private var message: String?
     @State private var customFocusExpanded = false
     @State private var outsideSettingsExpanded = false
+    @State private var alertOutcome: SpreadAlertOutcome?
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openURL) private var openURL
 
     init(timer: SpreadFocusTimer, profileId: String, roles: [Responsibility],
          preferredRoleId: String?) {
@@ -43,7 +47,7 @@ struct SpreadFocusTimerSheet: View {
     @ViewBuilder private func todaysBlockRows(_ offered: SpreadOfferedBlock) -> some View {
         let name = roles.first(where: { $0.id == offered.entry.roleId })?.name ?? offered.entry.label
         VStack(alignment: .leading, spacing: Spread.space2) {
-            Text("\(name) · \(SpreadBlockText.hours(offered.entry.hours)) planned")
+            Text("\(name) Â· \(SpreadBlockText.hours(offered.entry.hours)) planned")
                 .font(.headline)
                 .foregroundStyle(LifePalette.ink)
             Text(SpreadBlockText.summary(offered.entry.plan))
@@ -66,10 +70,10 @@ struct SpreadFocusTimerSheet: View {
         .padding(.vertical, Spread.space1)
     }
 
-    /// "Focus · round 2 of 4", "Break", or "Focus session" for a single stretch.
+    /// "Focus Â· round 2 of 4", "Break", or "Focus session" for a single stretch.
     private func stageText(_ session: SpreadFocusSession) -> String {
         let name = session.currentKind == .rest ? "Break" : "Focus"
-        return session.roundCount > 1 ? "\(name) · round \(session.roundNumber) of \(session.roundCount)" : "\(name) session"
+        return session.roundCount > 1 ? "\(name) Â· round \(session.roundNumber) of \(session.roundCount)" : "\(name) session"
     }
 
     /// True when a stretch ended and something may follow it once the person taps for it.
@@ -301,6 +305,14 @@ struct SpreadFocusTimerSheet: View {
                         Toggle("Notify when a stretch ends", isOn: $notifyWhenDone)
                             .accessibilityIdentifier("focus-notification-toggle")
                             .listRowBackground(LifePalette.surface)
+                        if notifyWhenDone, let alertOutcome {
+                            if let detail = alertOutcome.statusText { Text(detail).font(.footnote) }
+                            if alertOutcome == .denied {
+                                Button("Open Settings") { openURL(notificationSettingsURL) }
+                            } else if alertOutcome == .failed {
+                                Button("Retry") { refreshFocusAlert(prompt: true) }
+                            }
+                        }
                         Toggle("Show active timer on Lock Screen and Dynamic Island", isOn: $showLiveTimer)
                             .accessibilityIdentifier("focus-live-activity-toggle")
                             .listRowBackground(LifePalette.surface)
@@ -347,86 +359,122 @@ struct SpreadFocusTimerSheet: View {
         .onChange(of: notifyWhenDone) { _, enabled in
             SpreadFocusPreferences.publishFromApp()
             if enabled {
-                Task {
-                    if await SpreadLocalAlerts.authorized() {
-                        if let current, current.phase == .running {
-                            await SpreadLocalAlerts.scheduleFocus(current)
-                        }
-                    } else {
-                        notifyWhenDone = false
-                        message = "Notifications are disabled in iOS Settings."
-                    }
-                }
+                refreshFocusAlert(prompt: true)
             } else {
                 SpreadLocalAlerts.cancelFocus()
+                alertOutcome = nil
             }
+        }
+        .task { if notifyWhenDone { refreshFocusAlert() } }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active, notifyWhenDone { refreshFocusAlert() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: SpreadLocalAlerts.focusResultChanged)) { event in
+            if notifyWhenDone { alertOutcome = event.object as? SpreadAlertOutcome }
         }
         .onChange(of: showNameOutsideApp) { _, _ in
             SpreadFocusPreferences.publishFromApp()
             SpreadFocusWidgetPublisher.republishFromStore()
         }
     }
+
+    private func refreshFocusAlert(prompt: Bool = false) {
+        let running = current.flatMap { $0.phase == .running ? $0 : nil }
+        SpreadLocalAlerts.scheduleFocus(running, prompt: prompt)
+    }
 }
 
-/// A local calendar reminder, not an invented time from a day allocation.
-struct SpreadReminderSettingsSheet: View {
-    @AppStorage("native.reminder.enabled") private var enabled = false
-    @AppStorage("native.reminder.hour") private var hour = 8
-    @AppStorage("native.reminder.minute") private var minute = 0
-    @State private var message: String?
-    @Environment(\.dismiss) private var dismiss
+private var notificationSettingsURL: URL {
+    URL(string: UIApplication.openSettingsURLString)!
+}
 
-    private var reminderTime: Binding<Date> {
+private extension SpreadAlertOutcome {
+    var statusText: String? {
+        switch self {
+        case .denied: return "Alerts are inactive. Allow notifications in iOS Settings."
+        case .provisional: return "iOS delivers these reminders quietly."
+        case .failed: return "Spread couldn’t schedule the reminder. Try again."
+        default: return nil
+        }
+    }
+}
+
+
+/// The two daily rituals are independent of dates or hours assigned to planner tasks.
+struct SpreadReminderSettingsSheet: View {
+    @AppStorage(SpreadDailyRitual.enabledKey) private var enabled = false
+    @State private var outcome: SpreadAlertOutcome?
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+    @AppStorage("native.reminder.hour") private var morningHour = SpreadDailyRitual.morning.defaultHour
+    @AppStorage("native.reminder.minute") private var morningMinute = 0
+    @AppStorage("native.reminder.evening.hour") private var eveningHour = SpreadDailyRitual.evening.defaultHour
+    @AppStorage("native.reminder.evening.minute") private var eveningMinute = 0
+
+    private func reminderTime(_ hour: Binding<Int>, _ minute: Binding<Int>) -> Binding<Date> {
         Binding(
             get: {
-                let midnight = Calendar.current.startOfDay(for: Date())
-                return Calendar.current.date(byAdding: .minute, value: hour * 60 + minute, to: midnight) ?? Date()
+                let components = DateComponents(year: 2020, month: 1, day: 15,
+                                                hour: hour.wrappedValue, minute: minute.wrappedValue)
+                return Calendar(identifier: .gregorian).date(from: components) ?? Date()
             },
             set: { date in
                 let components = Calendar.current.dateComponents([.hour, .minute], from: date)
-                hour = components.hour ?? 8
-                minute = components.minute ?? 0
-                if enabled { Task { await updateSchedule() } }
+                if let pickedHour = components.hour, let pickedMinute = components.minute {
+                    hour.wrappedValue = pickedHour
+                    minute.wrappedValue = pickedMinute
+                    if enabled { SpreadLocalAlerts.scheduleDailyRituals() }
+                }
             }
         )
-    }
-    private func updateSchedule() async {
-        if enabled {
-            let ok = await SpreadLocalAlerts.scheduleDailyReminder(hour: hour, minute: minute)
-            if !ok {
-                enabled = false
-                message = "Notifications were not enabled. Check iOS Settings."
-            } else { message = nil }
-        } else {
-            SpreadLocalAlerts.cancelDailyReminder()
-        }
     }
 
     var body: some View {
         SpreadSheetStack {
             Form {
                 Section {
-                    Toggle("Remind me to plan each day", isOn: $enabled)
+                    Toggle("Daily reminders", isOn: $enabled)
                         .accessibilityIdentifier("daily-reminder-toggle")
-                    if enabled {
-                        DatePicker("Reminder time", selection: reminderTime, displayedComponents: .hourAndMinute)
-                            .accessibilityIdentifier("daily-reminder-time")
-                    }
                 } footer: {
-                    Text("Spread reminds you to review your day. Hours placed on a day do not imply a start time.")
+                    Text("Get two reminders each day: review your plan in the morning, then reflect and prepare for tomorrow in the evening.")
                 }
-                if let message {
-                    Section { Text(message).foregroundStyle(Spread.secondary) }
+                Section {
+                    DatePicker("Morning plan", selection: reminderTime($morningHour, $morningMinute),
+                               displayedComponents: .hourAndMinute)
+                        .accessibilityIdentifier("daily-reminder-time")
+                    DatePicker("Evening reflection", selection: reminderTime($eveningHour, $eveningMinute),
+                               displayedComponents: .hourAndMinute)
+                        .accessibilityIdentifier("evening-reminder-time")
+                } footer: {
+                    Text("Times follow your local clock. Task names and plan details stay inside Spread.")
+                }
+                if enabled, let outcome, let detail = outcome.statusText {
+                    Section {
+                        Text(detail).foregroundStyle(Spread.secondary)
+                        if outcome == .denied {
+                            Button("Open Settings") { openURL(notificationSettingsURL) }
+                        } else if outcome == .failed {
+                            Button("Retry") { SpreadLocalAlerts.scheduleDailyRituals(prompt: true) }
+                        }
+                    }
                 }
             }
             .spreadListSurface()
-            .navigationTitle("Daily Reminder")
+            .navigationTitle("Daily Reminders")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) {
                 Button("Done") { dismiss() }.frame(minHeight: Spread.minimumTarget)
             } }
         }
-        .onChange(of: enabled) { _, _ in Task { await updateSchedule() } }
+        .task { if enabled { SpreadLocalAlerts.scheduleDailyRituals() } }
+        .onChange(of: enabled) { _, enabled in
+            outcome = nil
+            if enabled { SpreadLocalAlerts.scheduleDailyRituals(prompt: true) }
+            else { SpreadLocalAlerts.cancelDailyRituals() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: SpreadLocalAlerts.dailyResultChanged)) { event in
+            if enabled { outcome = event.object as? SpreadAlertOutcome }
+        }
     }
 }
 #endif

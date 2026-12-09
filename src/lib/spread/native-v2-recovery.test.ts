@@ -43,6 +43,59 @@ function setup() {
   return { router, request, roleId, otherRole, saved, week: data.currentWeek };
 }
 
+test("the Today notification read does not open or create a planner week", async () => {
+  const { router, request, week } = setup();
+  try {
+    const data = useSpread.getState().data;
+    const previous = shiftWeek(week, -1);
+    const browsing = { ...data, currentWeek: previous, weeks: { [previous]: data.weeks[week] } };
+    useSpread.setState({ data: browsing });
+    const before = storage.map.get(STORE_KEY);
+    const revision = router.read()!.revision;
+
+    const result = await router.dispatch(request({ type: "readTodayWeek" }));
+    assert.equal(result.ok, true);
+    assert.equal(result.todayWeek?.weekKey, week);
+    assert.deepEqual(result.todayWeek?.allocations, []);
+    assert.strictEqual(useSpread.getState().data, browsing);
+    assert.equal(useSpread.getState().data.weeks[week], undefined);
+    assert.equal(router.read()!.revision, revision);
+    assert.equal(storage.map.get(STORE_KEY), before);
+
+    const stale = await router.dispatch({ ...request({ type: "readTodayWeek" }), expectedProfileId: "old" });
+    assert.equal(stale.error, "stale-profile");
+    assert.equal(stale.todayWeek, undefined);
+  } finally {
+    router.dispose();
+  }
+});
+
+test("the evening ritual reads Monday from Sunday without changing either saved week", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 10, 22, 21) });
+  const { router, request, week } = setup();
+  try {
+    const data = useSpread.getState().data;
+    const monday = shiftWeek(week, 1);
+    const mondayPlan = structuredClone(data.weeks[week]);
+    mondayPlan.allocations[0].day = monday;
+    const browsing = { ...data, weeks: { ...data.weeks, [monday]: mondayPlan } };
+    useSpread.setState({ data: browsing });
+    const before = storage.map.get(STORE_KEY);
+    const revision = router.read()!.revision;
+
+    const tonight = await router.dispatch(request({ type: "readTodayWeek" }));
+    const tomorrow = await router.dispatch(request({ type: "readTodayWeek", dayOffset: 1 }));
+    assert.equal(tonight.todayWeek?.weekKey, week);
+    assert.equal(tomorrow.todayWeek?.weekKey, monday);
+    assert.equal(tomorrow.todayWeek?.allocations[0]?.day, monday);
+    assert.strictEqual(useSpread.getState().data, browsing);
+    assert.equal(router.read()!.revision, revision);
+    assert.equal(storage.map.get(STORE_KEY), before);
+  } finally {
+    router.dispose();
+  }
+});
+
 test("delete is recoverable: Recently Deleted lists it, restore returns it to To Place with content and status, and both persist", async () => {
   const { router, request, roleId, saved, week } = setup();
   try {

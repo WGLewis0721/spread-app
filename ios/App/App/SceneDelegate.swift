@@ -1,8 +1,6 @@
 import UIKit
 import Capacitor
-#if DEBUG
 import SpreadNativeV2
-#endif
 class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     #if DEBUG
     func sceneDidBecomeActive(_ scene: UIScene) {
@@ -14,6 +12,15 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
         guard let windowScene = scene as? UIWindowScene else { return }
+        #if DEBUG && targetEnvironment(simulator)
+        // Seed a pending notification tap before the native planner starts loading.
+        if ProcessInfo.processInfo.environment["SPREAD_RITUAL_AUDIT_FIXTURE"] != nil,
+           let id = ProcessInfo.processInfo.environment["SPREAD_AUDIT_DAILY_RITUAL"],
+           let ritual = SpreadDailyRitual(rawValue: id) {
+            Self.requestDailyRitual(ritual)
+        }
+        #endif
+
 
         window = UIWindow(windowScene: windowScene)
         // The obsolete debug fixture preview was removed; both Debug and Release launch the real native host.
@@ -29,8 +36,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         if url.host == "today" {
             Self.requestToday()
         } else if url.host == "focus" {
-            UserDefaults.standard.set(true, forKey: "native.widget.openFocus")
-            NotificationCenter.default.post(name: Notification.Name("SpreadOpenFocus"), object: nil)
+            Self.requestFocus()
         } else if url.host == "life" {
             // spread://life?card=<id> opens that Life card. A missing or empty id is ignored.
             let card = URLComponents(url: url, resolvingAgainstBaseURL: false)?
@@ -45,6 +51,18 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     static func requestToday() {
         UserDefaults.standard.set(true, forKey: "native.widget.openToday")
         NotificationCenter.default.post(name: Notification.Name("SpreadOpenToday"), object: nil)
+    }
+
+    @MainActor
+    static func requestDailyRitual(_ ritual: SpreadDailyRitual) {
+        UserDefaults.standard.set(ritual.rawValue, forKey: "native.notification.openRitual")
+        NotificationCenter.default.post(name: Notification.Name("SpreadOpenDailyRitual"), object: nil)
+    }
+
+    @MainActor
+    static func requestFocus() {
+        UserDefaults.standard.set(true, forKey: "native.widget.openFocus")
+        NotificationCenter.default.post(name: Notification.Name("SpreadOpenFocus"), object: nil)
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
