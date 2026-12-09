@@ -107,7 +107,7 @@ jobs:
           set -o pipefail
           destination='generic/platform=iOS Simulator'
           architecture=()
-          if [[ "$JOURNEYS" == v2-capture-audit ]]; then
+          if [[ "$JOURNEYS" == v2-capture-audit || "$JOURNEYS" == first-week || "$JOURNEYS" == daily-rituals ]]; then
             destination="platform=iOS Simulator,id=$UDID"
             architecture=(ONLY_ACTIVE_ARCH=YES)
           fi
