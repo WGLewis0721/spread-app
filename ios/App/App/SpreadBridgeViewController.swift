@@ -36,9 +36,11 @@ final class SpreadBridgeViewController: CAPBridgeViewController {
         // Register the seed here, on that controller, before the first document loads.
         if let fixture = ProcessInfo.processInfo.environment["SPREAD_RITUAL_AUDIT_FIXTURE"],
            let encoded = try? JSONEncoder().encode(fixture), let literal = String(data: encoded, encoding: .utf8) {
+            let mirrorNamespace = UUID().uuidString
             let script = """
             if (location.protocol === 'capacitor:' && location.hostname === 'localhost') {
               localStorage.setItem('spread.v1', \(literal));
+              window.__SpreadAuditMirrorNamespace = '\(mirrorNamespace)';
             }
             """
             webView?.configuration.userContentController.addUserScript(
