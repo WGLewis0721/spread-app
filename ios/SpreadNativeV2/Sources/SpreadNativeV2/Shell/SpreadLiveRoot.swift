@@ -16,6 +16,7 @@ public struct SpreadLiveRoot: View {
 
     @State private var appearance: SpreadAppearance = SpreadAppearancePreference.read()
     @State private var sheet: LiveSheet?
+    @State private var onNewRoleDismiss: (() -> Void)?
     @State private var dailyRitual: SpreadDailyRitual?
     @State private var ritualWeekDay: String?
     @Environment(\.colorScheme) private var colorScheme
@@ -61,13 +62,21 @@ public struct SpreadLiveRoot: View {
             focusTimer: focusTimer,
             onMore: { sheet = .more },
             onOpenTask: { sheet = .task($0, $1) },
-            onNewRole: { sheet = .newRole },
+            onNewRole: { onDismiss in
+                onNewRoleDismiss = onDismiss
+                sheet = .newRole
+            },
             canOfferFirstWeek: canOfferFirstWeek,
             firstWeekReplay: firstWeekReplay,
             ritualWeekDay: $ritualWeekDay
         )
         .onChange(of: appearance) { _, value in SpreadAppearancePreference.write(value) }
-        .sheet(item: $sheet, onDismiss: openDailyRitualIfPossible) { current in sheetContent(current) }
+        .sheet(item: $sheet, onDismiss: {
+            let onDismiss = onNewRoleDismiss
+            onNewRoleDismiss = nil
+            onDismiss?()
+            openDailyRitualIfPossible()
+        }) { current in sheetContent(current) }
         .sheet(item: $dailyRitual, onDismiss: openDailyRitualIfPossible) { ritual in
             LifeDailyRitualSheet(planner: planner, ritual: ritual) { day in
                 ritualWeekDay = day

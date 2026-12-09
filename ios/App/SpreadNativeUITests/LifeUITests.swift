@@ -718,8 +718,10 @@ final class LifeUITests: XCTestCase {
         app.buttons["add-life-cancel"].tap()
         XCTAssertTrue(addLifeSheet.waitForNonExistence(timeout: 10))
         assertFirstWeekPrompt("What matters in your week?")
-        waitUntilHittable(addLifeAction)
-        addLifeAction.tap()
+        let story = app.descendants(matching: .any).matching(identifier: "life-first-week-story").firstMatch
+        let reopen = story.buttons["life-first-week-action"]
+        waitUntilHittable(reopen)
+        reopen.tap()
         let home = app.buttons["quick-life-home"]
         waitUntilHittable(home)
         home.tap()
@@ -788,8 +790,10 @@ final class LifeUITests: XCTestCase {
         startLife(ritualFixture: true, resetFirstWeekGuide: true)
         app.buttons["life-more"].tap()
         let guide = app.buttons["more-first-week-guide"]
-        revealFirstWeekControl(guide)
-        guide.tap()
+        let visibleArea = app.windows.firstMatch.frame.insetBy(dx: 0, dy: 44)
+        for _ in 0..<5 where !guide.exists || !visibleArea.contains(guide.frame) { app.swipeUp() }
+        XCTAssertTrue(guide.exists && visibleArea.contains(guide.frame))
+        guide.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         assertFirstWeekPrompt("Get a reminder to check in")
 
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"].firstMatch

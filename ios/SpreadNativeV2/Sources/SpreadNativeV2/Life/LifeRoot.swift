@@ -37,7 +37,7 @@ struct LifeRoot: View {
     @ObservedObject var focusTimer: SpreadFocusTimer
     let onMore: () -> Void
     let onOpenTask: (String, String) -> Void
-    let onNewRole: () -> Void
+    let onNewRole: ((() -> Void)?) -> Void
     let canOfferFirstWeek: Bool
     let firstWeekReplay: Int
     @Binding var ritualWeekDay: String?
@@ -530,7 +530,9 @@ struct LifeRoot: View {
         switch firstWeekStep {
         case nil: return
         case .area:
-            onNewRole()
+            onNewRole {
+                if showsFirstWeek && firstWeekStep == .area { firstWeekStoryOpen = true }
+            }
         case .hours(let id):
             navigate(.life)
             openBudget(for: id)
@@ -561,7 +563,7 @@ struct LifeRoot: View {
         }
     }
     private var newLifeArea: some View {
-        Button(action: onNewRole) {
+        Button { onNewRole(nil) } label: {
             HStack(spacing: 10) {
                 SpreadIcon(name: "lucide-circle-plus", size: 22)
                     .font(.title3)
