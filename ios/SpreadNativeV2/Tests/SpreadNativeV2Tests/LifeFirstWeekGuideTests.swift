@@ -9,6 +9,31 @@ final class LifeFirstWeekGuideTests: XCTestCase {
         PlannerSnapshot(weekKey: "2026-11-16", roles: [], allocations: [], tasks: [])
     }
 
+    func testLaunchOfferUsesZeroAndResumesAnUnfinishedGuide() throws {
+        let suite = "LifeFirstWeekGuideTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        XCTAssertTrue(LifeFirstWeekStep.shouldOfferOnLaunch(defaults: defaults))
+        defaults.set(1, forKey: LifeFirstWeekStep.launchCountKey)
+        XCTAssertFalse(LifeFirstWeekStep.shouldOfferOnLaunch(defaults: defaults))
+        defaults.set("profile", forKey: LifeFirstWeekStep.pendingProfileKey)
+        XCTAssertTrue(LifeFirstWeekStep.shouldOfferOnLaunch(defaults: defaults))
+        defaults.set(true, forKey: LifeFirstWeekStep.handledKey)
+        XCTAssertFalse(LifeFirstWeekStep.shouldOfferOnLaunch(defaults: defaults))
+    }
+
+    func testPendingGuideRemainsRequiredAfterTheWeekChanges() throws {
+        let suite = "LifeFirstWeekGuideTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        defaults.set("profile", forKey: LifeFirstWeekStep.pendingProfileKey)
+        defaults.set("2026-11-09", forKey: LifeFirstWeekStep.pendingWeekKey)
+        XCTAssertTrue(LifeFirstWeekStep.canStart(in: emptyWeek(), profileID: "profile", defaults: defaults))
+        XCTAssertFalse(LifeFirstWeekStep.canStart(in: emptyWeek(), profileID: "other", defaults: defaults))
+    }
+
     func testPlanProgressUsesSavedCapacityHoursDayAndTask() {
         var week = emptyWeek()
         XCTAssertEqual(LifeFirstWeekStep.next(in: week), .area)

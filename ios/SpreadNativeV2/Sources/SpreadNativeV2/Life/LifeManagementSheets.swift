@@ -165,6 +165,7 @@ struct LifeManageSheet: View {
 struct LifeReserveSheet: View {
     @ObservedObject var planner: LivePlanner
     let roleId: String
+    var onClose: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         SpreadSheetStack {
@@ -195,12 +196,25 @@ struct LifeReserveSheet: View {
                                 Task { _ = await planner.send(["type": "undo", "editId": undo]) }
                             }.frame(minHeight: Spread.minimumTarget)
                         }
-                        if let error = planner.error { Text(error).font(.body).foregroundStyle(Spread.danger) }
+                        if let error = planner.error ?? (onClose != nil ? planner.saveFailure : nil) {
+                            Text(error).font(.body).foregroundStyle(Spread.danger)
+                        }
+                        if onClose != nil && planner.saveFailure != nil {
+                            Button("Retry saving") { Task { _ = await planner.send(["type": "retrySave"]) } }
+                                .frame(minHeight: Spread.minimumTarget).disabled(planner.busy)
+                        }
                     }.padding(Spread.space5)
                 }
             }.spreadListSurface()
             .navigationTitle("Place hours").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") {
+                        if let onClose { onClose() }
+                        else { dismiss() }
+                    }.disabled(onClose != nil && planner.busy)
+                }
+            }
         }.presentationDragIndicator(.visible)
     }
     private func adjustment(_ role: Responsibility, day: String, allocation: DayAllocation?) -> some View {

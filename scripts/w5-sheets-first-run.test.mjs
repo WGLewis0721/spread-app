@@ -14,7 +14,7 @@ test("a failed create keeps the sheet and every unsaved entry, and a saved row n
   assert.match(manage, /if ok \{\s*\n\s*\/\/ A saved row leaves the form[\s\S]*?drafts\.removeAll \{ \$0\.id == row\.id \}/);
   assert.match(manage, /saveFailure = planner\.error \?\? "Couldn't save\. Your entries are still here\."/);
   // The sheet closes only when every row saved. A failure must not dismiss it.
-  assert.match(manage, /saving = false\s*\n\s*if saveFailure == nil \{ dismiss\(\) \}/);
+  assert.match(manage, /saving = false\s*\n\s*if saveFailure == nil \{ close\(\) \}/);
   assert.doesNotMatch(manage, /saving = false\s*\n\s*dismiss\(\)/);
   assert.match(manage, /Text\(saveFailure\)[\s\S]*?accessibilityIdentifier\("add-life-error"\)/);
   assert.match(liveRoot, /if case \.newRole = sheet \{ return false \}/);
@@ -46,8 +46,9 @@ test("What's New keeps its icon on the text scale instead of a fixed point size"
 });
 
 test("unseen What's New waits behind daily reminders and the first-week guide", () => {
-  assert.match(liveRoot, /openDailyRitualIfPossible\(\)\s+guard let state = planner\.state, sheet == nil, whatsNew == nil, dailyRitual == nil else \{ return \}/);
-  assert.match(liveRoot, /if canOfferFirstWeek, planner\.recoveryNotice == nil,\s+LifeFirstWeekStep\.canStart\([\s\S]*?\{ return \}\s+\/\/ Keep What's New out of the first-week guide/);
+  assert.match(liveRoot, /presentPendingDailyRitual\(\)\s+guard sheet == nil, whatsNew == nil, dailyRitual == nil else \{ return \}/);
+  assert.match(liveRoot, /guard !shouldStartGuide, firstWeekReplay == 0 else \{ return \}\s+presentPendingDailyRitual\(\)/);
+  assert.match(liveRoot, /if shouldStartGuide \{\s+defaults\.set\(state\.envelope\.profileId, forKey: LifeFirstWeekStep\.pendingProfileKey\)\s+\}\s+defaults\.set\(defaults\.integer\(forKey: LifeFirstWeekStep\.launchCountKey\)/);
   assert.doesNotMatch(liveRoot, /lastSeenReleaseID = SpreadReleaseNotes\.newest/);
   // The launch assignment is unchanged, so the sheet still opens from one item that carries its notes.
   assert.match(liveRoot, /if !unseen\.isEmpty \{ whatsNew = WhatsNewPresentation\(notes: unseen\) \}/);

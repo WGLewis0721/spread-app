@@ -5,6 +5,7 @@ import SwiftUI
 /// "Save" adds every named row through the store's `addRole`, one after another.
 struct NewSpreadSheet: View {
     @ObservedObject var planner: LivePlanner
+    var onClose: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -112,7 +113,7 @@ struct NewSpreadSheet: View {
             .toolbar {
                 // Creating drafts discards them on Cancel, so the leading control is Cancel, not Close.
                 ToolbarItem(placement: .cancellationAction) {
-                    Button { dismiss() } label: { Text("Cancel").tapTarget() }
+                    Button { close() } label: { Text("Cancel").tapTarget() }
                         .disabled(saving)
                         .accessibilityIdentifier("add-life-cancel")
                 }
@@ -121,6 +122,11 @@ struct NewSpreadSheet: View {
         .presentationDetents([.large])
         .interactiveDismissDisabled(saving)
         .presentationDragIndicator(.visible)
+    }
+
+    private func close() {
+        if let onClose { onClose() }
+        else { dismiss() }
     }
 
     /// One spread being created, previewed as it will look: its tile and Chalkboard drawing take the chosen category's
@@ -224,7 +230,7 @@ struct NewSpreadSheet: View {
                 }
             }
             saving = false
-            if saveFailure == nil { dismiss() }
+            if saveFailure == nil { close() }
         }
     }
 }

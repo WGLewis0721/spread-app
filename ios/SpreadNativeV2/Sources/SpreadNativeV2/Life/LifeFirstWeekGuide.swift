@@ -13,17 +13,23 @@ enum LifeFirstWeekStep: Equatable {
     static let handledKey = "native.life.firstWeekHandled"
     static let pendingProfileKey = "native.life.firstWeekPendingProfile"
     static let pendingWeekKey = "native.life.firstWeekPendingWeek"
+    static let pendingRoleKey = "native.life.firstWeekPendingRole"
     static let remindersSkippedKey = "native.life.firstWeekRemindersSkipped"
     /// Launches that reached a loaded plan. It is stored on the device and removed with the app, so 0 means a
     /// new install or a reinstall.
     static let launchCountKey = "native.app.launchCount"
 
+    static func shouldOfferOnLaunch(defaults: UserDefaults) -> Bool {
+        !defaults.bool(forKey: handledKey)
+            && (defaults.integer(forKey: launchCountKey) == 0 || defaults.string(forKey: pendingProfileKey) != nil)
+    }
+
     static func canStart(in snapshot: PlannerSnapshot, profileID: String, defaults: UserDefaults) -> Bool {
         guard let pendingProfile = defaults.string(forKey: pendingProfileKey) else {
             return snapshot.isUntouchedFirstRun
         }
-        let pendingWeek = defaults.string(forKey: pendingWeekKey)
-        return pendingProfile == profileID && (pendingWeek == nil || pendingWeek == snapshot.weekKey)
+        // A new week can change the next step, but only completion ends a pending guide.
+        return pendingProfile == profileID
     }
 
     case area
@@ -97,7 +103,7 @@ enum LifeFirstWeekChapter: Int, CaseIterable, Hashable {
         case .area: return "Add Life"
         case .hours: return "Set weekly hours"
         case .days: return "Plan days"
-        case .task: return "Open Tasks"
+        case .task: return "Add a task"
         case .reminders: return "Enable reminders"
         case .complete: return "View Week"
         }
@@ -111,7 +117,7 @@ import UIKit
 struct LifeFirstWeekStory: View {
     let chapter: LifeFirstWeekChapter
     let onAction: () -> Void
-    let onSkip: () -> Void
+    let onExit: (() -> Void)?
     let onSkipReminders: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -199,15 +205,15 @@ struct LifeFirstWeekStory: View {
                     .font(Spread.headline)
                     .accessibilityValue("Story \(page + 1) of \(count)")
                 Spacer(minLength: Spread.space2)
-                if !showingReminderStep {
-                    Button(action: onSkip) {
-                        Text(chapter == .complete ? "Close" : "Skip")
+                if let onExit {
+                    Button(action: onExit) {
+                        Text("Close")
                             .padding(.horizontal, Spread.space2)
                             .frame(minHeight: Spread.minimumTarget)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityIdentifier("life-first-week-skip")
+                    .accessibilityIdentifier("life-first-week-close")
                 }
             }
         }
@@ -302,64 +308,6 @@ struct LifeFirstWeekStory: View {
         withAnimation(SpreadMotion.resolved(SpreadMotion.lifeWeekPage, reduceMotion: reduceMotion)) {
             readingIndex = target == chapter.rawValue ? nil : target
         }
-    }
-}
-
-struct LifeFirstWeekPrompt: View {
-    let title: String
-    let message: String
-    let actionTitle: String
-    let onAction: () -> Void
-    let onDismiss: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Spread.space2) {
-            Text(title)
-                .font(.title3.bold())
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier("life-first-week-title")
-            Text(message)
-                .font(.body)
-                .foregroundStyle(LifePalette.secondary)
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: Spread.space3) {
-                    primaryAction
-                    dismissAction
-                }
-                .fixedSize(horizontal: true, vertical: false)
-                VStack(alignment: .leading, spacing: Spread.space1) {
-                    primaryAction
-                    dismissAction
-                }
-            }
-        }
-        .padding(Spread.space4)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .lifeSurface()
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("life-first-week-guide")
-    }
-
-    private var primaryAction: some View {
-        Button(action: onAction) {
-            Text(actionTitle).font(.body.weight(.semibold))
-                .frame(minWidth: Spread.minimumTarget, minHeight: Spread.minimumTarget)
-                .padding(.horizontal, Spread.space2)
-        }
-        .foregroundStyle(Spread.onAccent)
-        .background(Spread.accentGradient, in: Capsule())
-        .buttonStyle(.spreadPress)
-        .accessibilityIdentifier("life-first-week-action")
-    }
-
-    private var dismissAction: some View {
-        Button(action: onDismiss) {
-            Text("Skip guide").font(.body)
-                .frame(minWidth: Spread.minimumTarget, minHeight: Spread.minimumTarget)
-        }
-        .buttonStyle(.spreadPress)
-        .foregroundStyle(LifePalette.ink)
-        .accessibilityIdentifier("life-first-week-skip")
     }
 }
 #endif
