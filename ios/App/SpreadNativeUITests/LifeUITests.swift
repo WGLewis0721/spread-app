@@ -16,6 +16,7 @@ final class LifeUITests: XCTestCase {
         let seen = showWhatsNew ? "test-previous-release" :
             (v2Audit ? "notes-35fdc1552a42" : "2026-11-11-life-week")
         app.launchArguments = ["-native.weekMonth.previewEnabled", "YES",
+                               "-native.life.firstWeekHandled", "YES",
                                "-native.whatsNew.lastSeenRelease", seen] + EditorialArtTestMode.arguments
             + (ritualFixture ? ["-SpreadPauseReviewForAudit"] : [])
             + (captureProbe ? ["-SpreadV2StartCaptureProbe"] : [])
@@ -30,8 +31,6 @@ final class LifeUITests: XCTestCase {
         if !showWhatsNew {
             let done = app.buttons["whats-new-done"]
             if done.waitForExistence(timeout: 4) { done.tap() }
-            let skip = app.buttons["life-first-week-skip"]
-            if skip.exists && skip.isHittable { skip.tap() }
             waitUntilHittable(app.buttons["life-more"])
         }
     }
@@ -238,11 +237,9 @@ final class LifeUITests: XCTestCase {
         launchEmptyFirstWeek(forceWelcome: true, largestText: true)
         assertFirstWeekPrompt("Make room for what matters.")
         let action = app.buttons["life-first-week-action"]
-        let skip = app.buttons["life-first-week-skip"]
         XCTAssertGreaterThanOrEqual(action.frame.height, 44)
-        XCTAssertGreaterThanOrEqual(skip.frame.height, 44)
         waitUntilHittable(action)
-        waitUntilHittable(skip)
+        assertRequiredFirstWeek()
         capture("accessibility-first-week-largest-text")
         try app.performAccessibilityAudit(for: [.hitRegion, .textClipped])
     }
@@ -686,27 +683,24 @@ final class LifeUITests: XCTestCase {
             .matching(identifier: "life-budget-editor").firstMatch.waitForExistence(timeout: 20))
         capture("life-expanded-weekly-hours")
     }
-    func testFreshLifeGuideCanBeSkippedAndReopenedFromMore() {
-        launchEmptyFirstWeek(forceWelcome: true)
-        assertFirstWeekPrompt("Make room for what matters.")
-        app.buttons["life-first-week-skip"].tap()
-        XCTAssertTrue(app.buttons["life-new-area"].waitForExistence(timeout: 10))
-        app.terminate()
-
-        launchEmptyFirstWeek(forceWelcome: false)
-        XCTAssertTrue(app.buttons["life-new-area"].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.buttons["life-first-week-action"].exists)
+    func testFirstWeekReplayCanBeClosed() {
+        startLife(ritualFixture: true)
         app.buttons["life-more"].tap()
-        let guide = app.buttons["more-first-week-guide"]
-        revealFirstWeekControl(guide)
-        guide.tap()
-        assertFirstWeekPrompt("What matters in your week?")
+        let replay = app.buttons["more-first-week-guide"]
+        revealFirstWeekControl(replay)
+        replay.tap()
+        let close = app.buttons["life-first-week-close"]
+        waitUntilHittable(close)
+        assertPlannerIsOutsideFirstWeek()
+        close.tap()
+        waitUntilHittable(app.buttons["life-more"])
     }
 
     func testFirstWeekGuideBuildsARealPlan() {
         let seededAreas = ##"{"currentWeek":"2026-11-16","hats":[{"id":"work","name":"Work","color":"#30B0C7","defaultHours":1,"category":"work"}],"weeks":{"2026-11-16":{"boxes":[{"hatId":"work","hours":1,"tasks":[]}],"allocations":[]}}}"##
         launchEmptyFirstWeek(forceWelcome: true, initialPlan: seededAreas)
         assertFirstWeekPrompt("Make room for what matters.")
+        assertRequiredFirstWeek()
         capture("audit-first-week-welcome")
         app.buttons["life-first-week-action"].tap()
         assertFirstWeekPrompt("What matters in your week?")
@@ -784,10 +778,14 @@ final class LifeUITests: XCTestCase {
         waitUntilHittable(later)
         later.tap()
         assertFirstWeekPrompt("Your week has a starting point.")
+        assertRequiredFirstWeek()
         waitUntilHittable(next)
         next.tap()
         XCTAssertTrue(app.staticTexts["Your week"].waitForExistence(timeout: 15))
         XCTAssertEqual(openDailyReminderToggle().value as? String, "0")
+        app.terminate()
+        launchEmptyFirstWeek(forceWelcome: false)
+        XCTAssertFalse(app.buttons["life-first-week-action"].exists)
     }
 
     // The hosted first-week lane starts with a fresh simulator and an undetermined iOS permission.
@@ -847,11 +845,11 @@ final class LifeUITests: XCTestCase {
         XCTAssertEqual(save.label, "Retry saving")
         save.tap()
         assertFirstWeekPrompt("Choose your weekly hours")
-        app.buttons["life-first-week-skip"].tap()
-        let matchingCards = app.descendants(matching: .any).matching(NSPredicate(
-            format: "identifier BEGINSWITH 'life-card-' AND label BEGINSWITH %@", name
-        ))
-        XCTAssertEqual(matchingCards.count, 1)
+        app.buttons["life-first-week-action"].tap()
+        waitUntilHittable(app.buttons["life-budget-done"])
+        let matchingAreas = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name + ","))
+        XCTAssertEqual(matchingAreas.count, 1)
+        assertPlannerIsOutsideFirstWeek()
     }
 
     func testFirstWeekResumesAtHoursAfterAnAreaWasSaved() {
@@ -872,6 +870,7 @@ final class LifeUITests: XCTestCase {
         let savedArea = ##"{"currentWeek":"2026-11-16","hats":[{"id":"home","name":"Home","color":"#30B0C7","defaultHours":0,"category":"home"}],"weeks":{"2026-11-16":{"boxes":[{"hatId":"home","hours":0,"tasks":[]}],"allocations":[]}}}"##
         launchEmptyFirstWeek(forceWelcome: false, savedArea: savedArea)
         assertFirstWeekPrompt("Choose your weekly hours")
+        assertRequiredFirstWeek()
         capture("first-week-resumed-after-area")
     }
 
@@ -905,6 +904,12 @@ final class LifeUITests: XCTestCase {
             .matching(NSPredicate(format: "label == %@", text)).firstMatch.waitForExistence(timeout: 15),
             "Expected first-week prompt: \(text)")
         assertPlannerIsOutsideFirstWeek()
+    }
+
+    private func assertRequiredFirstWeek(file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertFalse(app.buttons["Skip"].exists, "First-run onboarding requires completion.", file: file, line: line)
+        XCTAssertFalse(app.buttons["life-first-week-close"].exists, "Close is available on replay.", file: file, line: line)
+        assertPlannerIsOutsideFirstWeek(file: file, line: line)
     }
 
     private func tapReadyGuideDone(_ done: XCUIElement) {

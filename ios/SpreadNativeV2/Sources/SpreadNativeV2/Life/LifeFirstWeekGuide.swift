@@ -28,8 +28,8 @@ enum LifeFirstWeekStep: Equatable {
         guard let pendingProfile = defaults.string(forKey: pendingProfileKey) else {
             return snapshot.isUntouchedFirstRun
         }
-        let pendingWeek = defaults.string(forKey: pendingWeekKey)
-        return pendingProfile == profileID && (pendingWeek == nil || pendingWeek == snapshot.weekKey)
+        // A new week can change the next step, but only completion ends a pending guide.
+        return pendingProfile == profileID
     }
 
     case area
@@ -117,7 +117,7 @@ import UIKit
 struct LifeFirstWeekStory: View {
     let chapter: LifeFirstWeekChapter
     let onAction: () -> Void
-    let onSkip: () -> Void
+    let onExit: (() -> Void)?
     let onSkipReminders: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -205,15 +205,15 @@ struct LifeFirstWeekStory: View {
                     .font(Spread.headline)
                     .accessibilityValue("Story \(page + 1) of \(count)")
                 Spacer(minLength: Spread.space2)
-                if !showingReminderStep {
-                    Button(action: onSkip) {
-                        Text(chapter == .complete ? "Close" : "Skip")
+                if let onExit {
+                    Button(action: onExit) {
+                        Text("Close")
                             .padding(.horizontal, Spread.space2)
                             .frame(minHeight: Spread.minimumTarget)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityIdentifier("life-first-week-skip")
+                    .accessibilityIdentifier("life-first-week-close")
                 }
             }
         }

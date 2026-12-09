@@ -225,7 +225,7 @@ jobs:
           elif [[ "$JOURNEYS" == motion ]]; then
             tests=(testLifeWalletSettlesAcrossRepeatedFocusAndClose testHoldingWeekArrowMovesFasterThanSingleTap)
           elif [[ "$JOURNEYS" == first-week ]]; then
-            tests=(testFreshLifeGuideCanBeSkippedAndReopenedFromMore
+            tests=(testFirstWeekReplayCanBeClosed
                    testFirstWeekGuideBuildsARealPlan testFirstWeekFailedSaveLeavesDraftAndStepAvailable
                    testFirstWeekResumesAtHoursAfterAnAreaWasSaved
                    testFirstWeekReminderRequestsPermissionAndEnablesDailyRituals)

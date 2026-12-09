@@ -93,7 +93,10 @@ final class SpreadBridgeViewController: CAPBridgeViewController {
                 }
                 try? await Task.sleep(nanoseconds: 500_000_000)
             }
-            // Never obscure the established recovery surface if engine startup fails.
+            // The web recovery surface is available if the native engine cannot start.
+            guard let self, !Task.isCancelled, self.nativeHost == nil else { return }
+            self.webView?.accessibilityElementsHidden = false
+            (self.parent as? SpreadContainerViewController)?.removeStartupCover()
         }
     }
     @MainActor fileprivate func engineChanged() {
@@ -126,6 +129,7 @@ final class SpreadBridgeViewController: CAPBridgeViewController {
         ])
         host.didMove(toParent: stage)
         nativeHost = host
+        (stage as? SpreadContainerViewController)?.removeStartupCover()
         stage.setNeedsStatusBarAppearanceUpdate()
         resumeButton?.removeFromSuperview()
     }
@@ -178,6 +182,12 @@ final class SpreadContainerViewController: UIViewController {
     }
 
     private let engine = SpreadBridgeViewController()
+    private let startupCover = UIView()
+
+    fileprivate func removeStartupCover() {
+        startupCover.removeFromSuperview()
+    }
+
     /// The native planner's status bar follows the same resolved appearance as its canvas.
     override var preferredStatusBarStyle: UIStatusBarStyle {
         guard engine.isShowingNative else { return engine.preferredStatusBarStyle }
@@ -197,6 +207,7 @@ final class SpreadContainerViewController: UIViewController {
         NotificationCenter.default.addObserver(self, selector: #selector(updateAppearance), name: UserDefaults.didChangeNotification, object: nil)
         addChild(engine)
         engine.view.translatesAutoresizingMaskIntoConstraints = false
+        engine.view.accessibilityElementsHidden = true
         view.addSubview(engine.view)
         NSLayoutConstraint.activate([
             engine.view.topAnchor.constraint(equalTo: view.topAnchor),
@@ -205,6 +216,11 @@ final class SpreadContainerViewController: UIViewController {
             engine.view.trailingAnchor.constraint(equalTo: view.trailingAnchor)
         ])
         engine.didMove(toParent: self)
+        // The web engine can draw before the native root has resolved first-run routing.
+        startupCover.frame = view.bounds
+        startupCover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        startupCover.backgroundColor = Spread.canvasUIColor
+        view.addSubview(startupCover)
     }
 }
 

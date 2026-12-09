@@ -23,6 +23,17 @@ final class LifeFirstWeekGuideTests: XCTestCase {
         XCTAssertFalse(LifeFirstWeekStep.shouldOfferOnLaunch(defaults: defaults))
     }
 
+    func testPendingGuideRemainsRequiredAfterTheWeekChanges() throws {
+        let suite = "LifeFirstWeekGuideTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        defaults.set("profile", forKey: LifeFirstWeekStep.pendingProfileKey)
+        defaults.set("2026-11-09", forKey: LifeFirstWeekStep.pendingWeekKey)
+        XCTAssertTrue(LifeFirstWeekStep.canStart(in: emptyWeek(), profileID: "profile", defaults: defaults))
+        XCTAssertFalse(LifeFirstWeekStep.canStart(in: emptyWeek(), profileID: "other", defaults: defaults))
+    }
+
     func testPlanProgressUsesSavedCapacityHoursDayAndTask() {
         var week = emptyWeek()
         XCTAssertEqual(LifeFirstWeekStep.next(in: week), .area)

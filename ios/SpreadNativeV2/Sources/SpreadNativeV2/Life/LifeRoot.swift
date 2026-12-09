@@ -173,10 +173,21 @@ struct LifeRoot: View {
         Group {
             if showsFirstWeek {
                 firstWeekSurface
-            } else if checkingFirstWeek {
+            } else if blocksPlanner {
                 ZStack {
                     Spread.artGround.ignoresSafeArea()
-                    ProgressView("Opening your plan…").tint(.white).foregroundStyle(.white)
+                    if let error = planner.error {
+                        VStack(spacing: Spread.space4) {
+                            Text(error)
+                            Button("Try again") { Task { await planner.refresh() } }
+                                .buttonStyle(.borderedProminent)
+                                .frame(minHeight: Spread.minimumTarget)
+                        }
+                        .padding(Spread.space5)
+                        .foregroundStyle(.white)
+                    } else {
+                        ProgressView("Opening your plan…").tint(.white).foregroundStyle(.white)
+                    }
                 }
             } else {
                 plannerSurface
@@ -192,7 +203,12 @@ struct LifeRoot: View {
         .onChange(of: planner.saveFailure) { _, _ in refreshFirstWeek() }
         .onChange(of: planner.recoveryNotice) { _, _ in refreshFirstWeek() }
         .onChange(of: currentFirstWeekScope) { _, scope in
-            if firstWeekScope != nil && firstWeekScope != scope { dismissFirstWeek() }
+            guard let firstWeekScope, firstWeekScope != scope else { return }
+            if firstWeekReplay > 0 {
+                dismissFirstWeek()
+            } else if let scope, let snapshot = planner.snapshot {
+                beginRequiredFirstWeek(in: snapshot, scope: scope)
+            }
         }
         .onChange(of: firstWeekReplay) { _, _ in
             guard let scope = currentFirstWeekScope, let snapshot = planner.snapshot else { return }
@@ -439,11 +455,9 @@ struct LifeRoot: View {
         firstWeekScope != nil && firstWeekScope == currentFirstWeekScope
     }
 
-    private var checkingFirstWeek: Bool {
-        canOfferFirstWeek && !checkedFirstWeekOffer && planner.error == nil
+    private var blocksPlanner: Bool {
+        firstWeekScope != nil || (canOfferFirstWeek && !checkedFirstWeekOffer)
     }
-
-    private var blocksPlanner: Bool { showsFirstWeek || checkingFirstWeek }
 
     private func refreshFirstWeek() {
         guard let scope = currentFirstWeekScope, let snapshot = planner.snapshot, !planner.busy else { return }
@@ -470,16 +484,30 @@ struct LifeRoot: View {
         } else if canOfferFirstWeek && !checkedFirstWeekOffer {
             checkedFirstWeekOffer = true
             let defaults = UserDefaults.standard
-            let pendingProfile = defaults.string(forKey: LifeFirstWeekStep.pendingProfileKey)
-            let pendingWeek = defaults.string(forKey: LifeFirstWeekStep.pendingWeekKey)
             guard planner.recoveryNotice == nil, planner.saveFailure == nil,
                   LifeFirstWeekStep.canStart(in: snapshot, profileID: scope.profileID, defaults: defaults) else { return }
-            firstWeekScope = scope
-            if pendingProfile == scope.profileID, pendingWeek == scope.weekKey || !snapshot.isUntouchedFirstRun {
-                firstWeekStep = .next(in: snapshot, preferredRoleID: defaults.string(forKey: LifeFirstWeekStep.pendingRoleKey))
-            }
-            defaults.set(scope.profileID, forKey: LifeFirstWeekStep.pendingProfileKey)
+            beginRequiredFirstWeek(in: snapshot, scope: scope)
         }
+    }
+
+    private func beginRequiredFirstWeek(in snapshot: PlannerSnapshot, scope: FirstWeekScope) {
+        let defaults = UserDefaults.standard
+        let resumesProfile = defaults.string(forKey: LifeFirstWeekStep.pendingProfileKey) == scope.profileID
+        let pendingRole = resumesProfile ? defaults.string(forKey: LifeFirstWeekStep.pendingRoleKey) : nil
+        let hasProgress = resumesProfile && (pendingRole != nil
+            || defaults.string(forKey: LifeFirstWeekStep.pendingWeekKey) == scope.weekKey
+            || !snapshot.isUntouchedFirstRun)
+
+        firstWeekScope = scope
+        firstWeekEditor = nil
+        firstWeekStartingAreas = Set(snapshot.roles.map(\.id))
+        firstWeekStep = hasProgress ? .next(in: snapshot, preferredRoleID: pendingRole) : nil
+
+        if !resumesProfile {
+            defaults.removeObject(forKey: LifeFirstWeekStep.pendingWeekKey)
+            defaults.removeObject(forKey: LifeFirstWeekStep.pendingRoleKey)
+        }
+        defaults.set(scope.profileID, forKey: LifeFirstWeekStep.pendingProfileKey)
     }
 
     private func dismissFirstWeek() {
@@ -535,7 +563,8 @@ struct LifeRoot: View {
             }
         case .complete, nil:
             LifeFirstWeekStory(chapter: firstWeekChapter, onAction: performFirstWeekAction,
-                               onSkip: finishFirstWeek, onSkipReminders: { firstWeekRemindersSkipped = true })
+                               onExit: firstWeekReplay > 0 ? dismissFirstWeek : nil,
+                               onSkipReminders: { firstWeekRemindersSkipped = true })
         }
     }
 
