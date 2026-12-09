@@ -73,6 +73,8 @@ struct LifeRoot: View {
     @State private var firstWeekStoryOpen = false
     @State private var firstWeekTaskRole: String?
     @State private var firstWeekTaskScroll = 0
+    @AppStorage(LifeFirstWeekStep.remindersSkippedKey) private var firstWeekRemindersSkipped = false
+    @AppStorage(SpreadDailyRitual.enabledKey) private var dailyRemindersEnabled = false
     /// A Life card a widget asked to open. It waits for today's week to be on screen, then focuses.
     @State private var pendingWidgetCard: String?
     // The Crown position setting is retired (owner decision, 2026-11-11): the tray always opens from the leading edge.
@@ -190,7 +192,8 @@ struct LifeRoot: View {
         .overlay {
             ZStack {
                 if showsFirstWeek && firstWeekStoryOpen {
-                    LifeFirstWeekStory(chapter: firstWeekChapter, onAction: performFirstWeekAction, onSkip: finishFirstWeek)
+                    LifeFirstWeekStory(chapter: firstWeekChapter, onAction: performFirstWeekAction,
+                                       onSkip: finishFirstWeek, onSkipReminders: { firstWeekRemindersSkipped = true })
                         .id(firstWeekChapter)
                         .transition(.asymmetric(
                             insertion: .offset(x: 24, y: 0).combined(with: .opacity),
@@ -508,7 +511,10 @@ struct LifeRoot: View {
         dismissFirstWeek()
     }
 
-    private var firstWeekChapter: LifeFirstWeekChapter { firstWeekStep?.chapter ?? .welcome }
+    private var firstWeekChapter: LifeFirstWeekChapter {
+        let chapter = firstWeekStep?.chapter ?? .welcome
+        return chapter == .complete && !dailyRemindersEnabled && !firstWeekRemindersSkipped ? .reminders : chapter
+    }
 
     private var firstWeekPrompt: some View {
         LifeFirstWeekPrompt(title: firstWeekChapter.title, message: firstWeekChapter.message,
@@ -517,6 +523,10 @@ struct LifeRoot: View {
     }
 
     private func performFirstWeekAction() {
+        if firstWeekChapter == .reminders {
+            firstWeekStoryOpen = true
+            return
+        }
         if firstWeekStep == nil {
             firstWeekStep = .area
             firstWeekStoryOpen = true

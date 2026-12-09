@@ -10,7 +10,8 @@ final class LifeUITests: XCTestCase {
     }
 
     private func startLife(showWhatsNew: Bool = false, ritualFixture: Bool = false, withCapacity: Bool = true,
-                           captureProbe: Bool = false, v2Audit: Bool = false, quickTimeAudit: Bool = false) {
+                           captureProbe: Bool = false, v2Audit: Bool = false, quickTimeAudit: Bool = false,
+                           resetFirstWeekGuide: Bool = false) {
         if app.state != .notRunning { app.terminate() }
         let seen = showWhatsNew ? "test-previous-release" :
             (v2Audit ? "notes-35fdc1552a42" : "2026-11-11-life-week")
@@ -18,6 +19,7 @@ final class LifeUITests: XCTestCase {
                                "-native.whatsNew.lastSeenRelease", seen] + EditorialArtTestMode.arguments
             + (ritualFixture ? ["-SpreadPauseReviewForAudit"] : [])
             + (captureProbe ? ["-SpreadV2StartCaptureProbe"] : [])
+            + (resetFirstWeekGuide ? ["-SpreadResetFirstWeekGuide"] : [])
         app.launchEnvironment = ritualFixture ? [
             "SPREAD_RITUAL_AUDIT_FIXTURE": ritualData(withCapacity: withCapacity, withNotes: v2Audit)
         ] : [:]
@@ -743,10 +745,53 @@ final class LifeUITests: XCTestCase {
         waitUntilHittable(done)
         done.tap()
         app.swipeDown()
+        assertFirstWeekPrompt("Get a reminder to check in")
+        XCTAssertEqual(next.label, "Enable reminders")
+        capture("audit-first-week-reminder-offer")
+        let later = app.buttons["life-first-week-reminders-skip"]
+        waitUntilHittable(later)
+        later.tap()
         assertFirstWeekPrompt("Your week has a starting point.")
         waitUntilHittable(next)
         next.tap()
         XCTAssertTrue(app.staticTexts["Your week"].waitForExistence(timeout: 15))
+        XCTAssertEqual(openDailyReminderToggle().value as? String, "0")
+    }
+
+    // The hosted first-week lane starts with a fresh simulator and an undetermined iOS permission.
+    func testFirstWeekReminderRequestsPermissionAndEnablesDailyRituals() {
+        startLife(ritualFixture: true, resetFirstWeekGuide: true)
+        app.buttons["life-more"].tap()
+        let guide = app.buttons["more-first-week-guide"]
+        revealFirstWeekControl(guide)
+        guide.tap()
+        assertFirstWeekPrompt("Get a reminder to check in")
+
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"].firstMatch
+        XCTAssertFalse(allow.exists, "iOS should ask only after the user chooses Enable reminders.")
+        let next = app.buttons["life-first-week-action"]
+        waitUntilHittable(next)
+        next.tap()
+        XCTAssertTrue(allow.waitForExistence(timeout: 12), "The iOS notification permission alert did not appear.")
+        capture("audit-first-week-notification-permission", screenshot: XCUIScreen.main.screenshot())
+        allow.tap()
+
+        assertFirstWeekPrompt("Your week has a starting point.")
+        waitUntilHittable(next)
+        next.tap()
+        XCTAssertEqual(openDailyReminderToggle().value as? String, "1")
+    }
+
+    private func openDailyReminderToggle() -> XCUIElement {
+        let more = app.buttons["life-more"]
+        waitUntilHittable(more)
+        more.tap()
+        let reminders = app.buttons["spread-reminder-settings"]
+        revealFirstWeekControl(reminders)
+        reminders.tap()
+        let toggle = app.switches["daily-reminder-toggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
+        return toggle
     }
 
     func testFirstWeekFailedSaveLeavesDraftAndStepAvailable() {

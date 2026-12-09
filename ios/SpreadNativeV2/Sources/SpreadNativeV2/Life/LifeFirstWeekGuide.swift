@@ -11,6 +11,7 @@ enum LifeFirstWeekStep: Equatable {
     static let handledKey = "native.life.firstWeekHandled"
     static let pendingProfileKey = "native.life.firstWeekPendingProfile"
     static let pendingWeekKey = "native.life.firstWeekPendingWeek"
+    static let remindersSkippedKey = "native.life.firstWeekRemindersSkipped"
     /// Launches that reached a loaded plan. It is stored on the device and removed with the app, so 0 means a
     /// new install or a reinstall.
     static let launchCountKey = "native.app.launchCount"
@@ -53,7 +54,7 @@ enum LifeFirstWeekStep: Equatable {
 }
 
 enum LifeFirstWeekChapter: Int, CaseIterable, Hashable {
-    case welcome, area, hours, days, task, complete
+    case welcome, area, hours, days, task, reminders, complete
 
     var title: String {
         switch self {
@@ -62,6 +63,7 @@ enum LifeFirstWeekChapter: Int, CaseIterable, Hashable {
         case .hours: return "Choose your weekly hours"
         case .days: return "Give that time a place"
         case .task: return "Add one thing to do"
+        case .reminders: return "Get a reminder to check in"
         case .complete: return "Your week has a starting point."
         }
     }
@@ -73,6 +75,8 @@ enum LifeFirstWeekChapter: Int, CaseIterable, Hashable {
         case .hours: return "Choose how much time you want to plan and give your Life area a share."
         case .days: return "Pick a day for some of the hours you set aside."
         case .task: return "Pick one thing you want to get done this week."
+        case .reminders:
+            return "Review today’s plan at 9 AM, then reflect and prepare for tomorrow at 9 PM. You can change both times in More → Daily Reminders."
         case .complete: return "Your time and task are saved. Keep planning whenever you’re ready."
         }
     }
@@ -84,6 +88,7 @@ enum LifeFirstWeekChapter: Int, CaseIterable, Hashable {
         case .hours: return "Set weekly hours"
         case .days: return "Plan days"
         case .task: return "Open Tasks"
+        case .reminders: return "Enable reminders"
         case .complete: return "View Week"
         }
     }
@@ -91,27 +96,33 @@ enum LifeFirstWeekChapter: Int, CaseIterable, Hashable {
 
 #if os(iOS)
 import SwiftUI
+import UIKit
 
 struct LifeFirstWeekStory: View {
     let chapter: LifeFirstWeekChapter
     let onAction: () -> Void
     let onSkip: () -> Void
+    let onSkipReminders: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.openURL) private var openURL
     @AccessibilityFocusState private var readingHeading: Bool
     @State private var readingIndex: Int?
     @State private var forward = true
+    @State private var requestingReminders = false
+    @State private var reminderOutcome: SpreadAlertOutcome?
 
     private var page: Int { readingIndex ?? chapter.rawValue }
     private var scene: LifeFirstWeekChapter { LifeFirstWeekChapter(rawValue: page) ?? chapter }
     private var reviewing: Bool { page < chapter.rawValue }
+    private var showingReminderStep: Bool { scene == .reminders && !reviewing }
     private var count: Int { LifeFirstWeekChapter.allCases.count }
     private var category: String {
         switch scene {
         case .area, .days: return "home"
         case .hours, .task: return "work"
-        case .welcome, .complete: return "personal"
+        case .welcome, .reminders, .complete: return "personal"
         }
     }
 
@@ -128,6 +139,9 @@ struct LifeFirstWeekStory: View {
                             .accessibilityIdentifier("life-first-week-title")
                         Text(scene.message)
                             .font(.body)
+                        if showingReminderStep {
+                            reminderStatus
+                        }
                     }
                     .frame(maxWidth: 620, minHeight: max(0, viewport.size.height * 0.49), alignment: .bottomLeading)
                     .padding(.horizontal, Spread.space6)
@@ -170,14 +184,16 @@ struct LifeFirstWeekStory: View {
                     .font(Spread.headline)
                     .accessibilityValue("Story \(page + 1) of \(count)")
                 Spacer(minLength: Spread.space2)
-                Button(action: onSkip) {
-                    Text(chapter == .complete ? "Close" : "Skip")
-                        .padding(.horizontal, Spread.space2)
-                        .frame(minHeight: Spread.minimumTarget)
-                        .contentShape(Rectangle())
+                if !showingReminderStep {
+                    Button(action: onSkip) {
+                        Text(chapter == .complete ? "Close" : "Skip")
+                            .padding(.horizontal, Spread.space2)
+                            .frame(minHeight: Spread.minimumTarget)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("life-first-week-skip")
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("life-first-week-skip")
             }
         }
         .padding(Spread.space4)
@@ -188,9 +204,10 @@ struct LifeFirstWeekStory: View {
         VStack(spacing: Spread.space1) {
             Button {
                 if reviewing { move(1) }
+                else if showingReminderStep { enableReminders() }
                 else { onAction() }
             } label: {
-                Text(reviewing ? "Next" : chapter.actionTitle)
+                Text(primaryTitle)
                     .font(Spread.headline)
                     .multilineTextAlignment(.center)
                     .padding(Spread.space3)
@@ -199,13 +216,24 @@ struct LifeFirstWeekStory: View {
                     .background(Spread.accentGradient, in: Capsule())
             }
             .buttonStyle(.spreadPress)
+            .disabled(requestingReminders)
             .accessibilityIdentifier(reviewing ? "life-first-week-story-next" : "life-first-week-action")
+            if showingReminderStep {
+                Button(action: onSkipReminders) {
+                    Text("Not now")
+                        .frame(minWidth: Spread.minimumTarget, minHeight: Spread.minimumTarget)
+                }
+                .buttonStyle(.plain)
+                .disabled(requestingReminders)
+                .accessibilityIdentifier("life-first-week-reminders-skip")
+            }
             if page > 0 {
                 Button { move(-1) } label: {
                     Label("Back", systemImage: "chevron.backward")
                         .frame(minHeight: Spread.minimumTarget)
                 }
                 .buttonStyle(.plain)
+                .disabled(requestingReminders)
                 .accessibilityIdentifier("life-first-week-story-back")
             }
         }
@@ -215,7 +243,44 @@ struct LifeFirstWeekStory: View {
         .background(Spread.artGround)
     }
 
+    private var primaryTitle: String {
+        if reviewing { return "Next" }
+        if requestingReminders { return "Enabling reminders…" }
+        return reminderOutcome == nil ? chapter.actionTitle : "Try again"
+    }
+
+    @ViewBuilder private var reminderStatus: some View {
+        switch reminderOutcome {
+        case .denied:
+            Text("Notifications are off in iOS Settings. You can allow them there or continue without reminders.")
+                .font(.body)
+            Button {
+                if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
+            } label: {
+                Label("Open Settings", systemImage: "gear")
+                    .frame(minHeight: Spread.minimumTarget)
+            }
+            .buttonStyle(.plain)
+        case .failed, .stale:
+            Text("Spread couldn’t enable reminders. Try again or continue without them.")
+                .font(.body)
+        default:
+            EmptyView()
+        }
+    }
+
+    private func enableReminders() {
+        requestingReminders = true
+        reminderOutcome = nil
+        Task {
+            let outcome = await SpreadLocalAlerts.scheduleDailyRituals(enabling: true).value
+            if outcome != .scheduled && outcome != .provisional { reminderOutcome = outcome }
+            requestingReminders = false
+        }
+    }
+
     private func move(_ delta: Int) {
+        guard !requestingReminders else { return }
         let target = page + delta
         guard (0...chapter.rawValue).contains(target) else { return }
         forward = delta > 0

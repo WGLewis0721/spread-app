@@ -45,6 +45,7 @@ public struct SpreadLiveRoot: View {
             UserDefaults.standard.removeObject(forKey: LifeFirstWeekStep.pendingProfileKey)
             UserDefaults.standard.removeObject(forKey: LifeFirstWeekStep.pendingWeekKey)
             UserDefaults.standard.removeObject(forKey: LifeFirstWeekStep.launchCountKey)
+            UserDefaults.standard.removeObject(forKey: LifeFirstWeekStep.remindersSkippedKey)
             UserDefaults.standard.removeObject(forKey: SpreadReleaseNotes.lastSeenKey)
         }
         #endif
