@@ -711,11 +711,15 @@ final class LifeUITests: XCTestCase {
         app.buttons["life-first-week-action"].tap()
         assertFirstWeekPrompt("What matters in your week?")
         XCTAssertFalse(more.exists && more.isEnabled && more.isHittable, "Changing slides should keep the planner blocked")
-        app.buttons["life-first-week-action"].tap()
-        XCTAssertTrue(app.navigationBars["Add Life"].waitForExistence(timeout: 10))
+        let addLifeAction = app.buttons["life-first-week-action"]
+        addLifeAction.tap()
+        let addLifeSheet = app.navigationBars["Add Life"]
+        XCTAssertTrue(addLifeSheet.waitForExistence(timeout: 10))
         app.buttons["add-life-cancel"].tap()
+        XCTAssertTrue(addLifeSheet.waitForNonExistence(timeout: 10))
         assertFirstWeekPrompt("What matters in your week?")
-        app.buttons["life-first-week-action"].tap()
+        waitUntilHittable(addLifeAction)
+        addLifeAction.tap()
         let home = app.buttons["quick-life-home"]
         waitUntilHittable(home)
         home.tap()
@@ -765,7 +769,7 @@ final class LifeUITests: XCTestCase {
         let done = app.buttons["task-sheet-done"]
         waitUntilHittable(done)
         done.tap()
-        app.swipeDown()
+        XCTAssertTrue(done.waitForNonExistence(timeout: 10))
         assertFirstWeekPrompt("Get a reminder to check in")
         XCTAssertEqual(next.label, "Enable reminders")
         capture("audit-first-week-reminder-offer")
