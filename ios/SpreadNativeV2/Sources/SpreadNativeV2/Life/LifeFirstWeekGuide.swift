@@ -1,3 +1,5 @@
+import Foundation
+
 extension PlannerSnapshot {
     /// A new install starts with default Life areas, so "untouched" means nothing a person did: no weekly
     /// hours set, no hours placed on days and no tasks.
@@ -15,6 +17,14 @@ enum LifeFirstWeekStep: Equatable {
     /// Launches that reached a loaded plan. It is stored on the device and removed with the app, so 0 means a
     /// new install or a reinstall.
     static let launchCountKey = "native.app.launchCount"
+
+    static func canStart(in snapshot: PlannerSnapshot, profileID: String, defaults: UserDefaults) -> Bool {
+        guard let pendingProfile = defaults.string(forKey: pendingProfileKey) else {
+            return snapshot.isUntouchedFirstRun
+        }
+        let pendingWeek = defaults.string(forKey: pendingWeekKey)
+        return pendingProfile == profileID && (pendingWeek == nil || pendingWeek == snapshot.weekKey)
+    }
 
     case area
     case hours(String)

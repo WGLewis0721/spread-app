@@ -161,8 +161,11 @@ public struct SpreadLiveRoot: View {
             }
             // Show only when the real planner is ready, not over its launch screen.
             openDailyRitualIfPossible()
-            guard planner.snapshot != nil, sheet == nil, whatsNew == nil, dailyRitual == nil else { return }
-            // A first launch has seen nothing, so it opens the newest notes; an update opens what is new since.
+            guard let state = planner.state, sheet == nil, whatsNew == nil, dailyRitual == nil else { return }
+            if canOfferFirstWeek, planner.recoveryNotice == nil,
+               LifeFirstWeekStep.canStart(in: state.envelope.snapshot, profileID: state.envelope.profileId,
+                                          defaults: .standard) { return }
+            // Keep What's New out of the first-week guide. Other launches can open unseen notes.
             let unseen = SpreadReleaseNotes.unseen(
                 for: SpreadReleaseNotes.appVersion, lastSeenID: lastSeenReleaseID)
             // One assignment: the item carries the notes, so the sheet cannot open with an empty list.
@@ -194,7 +197,11 @@ public struct SpreadLiveRoot: View {
     }
 
     private var errorShown: Binding<Bool> {
-        Binding(get: { planner.error != nil }, set: {
+        Binding(get: {
+            // The Add Life sheet keeps drafts and presents its own save/retry status.
+            if case .newRole = sheet { return false }
+            return planner.error != nil
+        }, set: {
             if !$0 {
                 planner.error = nil
                 planner.hoursShortage = nil

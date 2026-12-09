@@ -706,10 +706,11 @@ final class LifeUITests: XCTestCase {
     func testFirstWeekGuideBuildsARealPlan() {
         launchEmptyFirstWeek(forceWelcome: true)
         assertFirstWeekPrompt("Make room for what matters.")
-        XCTAssertFalse(app.buttons["life-more"].isHittable, "The welcome story should be the first screen")
+        let more = app.buttons["life-more"]
+        XCTAssertFalse(more.exists && more.isEnabled && more.isHittable, "The welcome story should block the planner")
         app.buttons["life-first-week-action"].tap()
         assertFirstWeekPrompt("What matters in your week?")
-        XCTAssertFalse(app.buttons["life-more"].isHittable, "Changing guide slides should keep the planner hidden")
+        XCTAssertFalse(more.exists && more.isEnabled && more.isHittable, "Changing slides should keep the planner blocked")
         app.buttons["life-first-week-action"].tap()
         XCTAssertTrue(app.navigationBars["Add Life"].waitForExistence(timeout: 10))
         app.buttons["add-life-cancel"].tap()
@@ -868,18 +869,19 @@ final class LifeUITests: XCTestCase {
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         }
         if let failedSave { app.launchArguments += ["-SpreadFailSaveMarker", failedSave] }
-        app.launchEnvironment = ["SPREAD_RITUAL_AUDIT_FIXTURE": savedArea ??
+        app.launchEnvironment = ["SPREAD_FIRST_WEEK_AUDIT": "1", "SPREAD_RITUAL_AUDIT_FIXTURE": savedArea ??
             #"{"currentWeek":"2026-11-16","hats":[],"weeks":{"2026-11-16":{"boxes":[],"allocations":[]}}}"#]
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "life-root")
             .firstMatch.waitForExistence(timeout: 90), "The native Life planner did not load")
-        // A first launch opens the newest patch notes above the guide. Close them to reach the guide.
         let notes = app.buttons["whats-new-done"]
-        if notes.waitForExistence(timeout: 6) { notes.tap() }
         if forceWelcome || savedArea != nil {
             let story = app.descendants(matching: .any).matching(identifier: "life-first-week-story").firstMatch
             XCTAssertTrue(story.waitForExistence(timeout: 30))
+            waitUntilHittable(app.buttons["life-first-week-action"])
+            XCTAssertFalse(notes.exists, "What's New must not cover the first-week guide.")
         } else {
+            if notes.waitForExistence(timeout: 6) { notes.tap() }
             waitUntilHittable(app.buttons["life-more"])
         }
     }

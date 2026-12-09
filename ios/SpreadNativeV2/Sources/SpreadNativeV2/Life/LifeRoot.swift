@@ -192,6 +192,7 @@ struct LifeRoot: View {
                 .foregroundStyle(LifePalette.ink).tint(LifePalette.accent)
                 .opacity(showingStory ? 0 : 1)
                 .accessibilityHidden(showingStory)
+                .disabled(showingStory)
                 .allowsHitTesting(!showingStory)
             if showingStory {
                 LifeFirstWeekStory(chapter: firstWeekChapter, onAction: performFirstWeekAction,
@@ -479,12 +480,11 @@ struct LifeRoot: View {
             let defaults = UserDefaults.standard
             let pendingProfile = defaults.string(forKey: LifeFirstWeekStep.pendingProfileKey)
             let pendingWeek = defaults.string(forKey: LifeFirstWeekStep.pendingWeekKey)
-            let resumes = pendingProfile == scope.profileID && (pendingWeek == nil || pendingWeek == scope.weekKey)
-            let empty = snapshot.isUntouchedFirstRun
-            guard planner.recoveryNotice == nil, resumes || (pendingProfile == nil && empty) else { return }
+            guard planner.recoveryNotice == nil,
+                  LifeFirstWeekStep.canStart(in: snapshot, profileID: scope.profileID, defaults: defaults) else { return }
             firstWeekScope = scope
             firstWeekStoryOpen = true
-            if resumes, pendingWeek == scope.weekKey || !empty {
+            if pendingProfile == scope.profileID, pendingWeek == scope.weekKey || !snapshot.isUntouchedFirstRun {
                 firstWeekStep = .next(in: snapshot)
             }
             defaults.set(scope.profileID, forKey: LifeFirstWeekStep.pendingProfileKey)
