@@ -2,6 +2,17 @@
   "formatVersion": 1,
   "releases": [
     {
+      "id": "notes-5b500aa85359",
+      "version": "1.0",
+      "date": "2026-12-09",
+      "title": "Recent updates",
+      "changes": [
+        "Turn on morning and evening reminders during your First Week Guide.",
+        "Tap a reminder to see today’s plan or review what you finished and plan tomorrow.",
+        "Move through the First Week Guide without the planner flashing between slides."
+      ]
+    },
+    {
       "id": "notes-35fdc1552a42",
       "version": "1.0",
       "date": "2026-11-16",
@@ -162,5 +173,5 @@
       ]
     }
   ],
-  "lastProcessedCommit": "35fdc1552a421096f36262bead59684812f3d894"
+  "lastProcessedCommit": "5b500aa85359ef5c9b34cff934d3c4947b85d099"
 }
