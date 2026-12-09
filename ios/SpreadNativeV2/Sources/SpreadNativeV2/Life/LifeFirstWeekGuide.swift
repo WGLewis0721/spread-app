@@ -74,25 +74,25 @@ enum LifeFirstWeekChapter: Int, CaseIterable, Hashable {
 
     var title: String {
         switch self {
-        case .welcome: return "Make room for what matters."
-        case .area: return "What matters in your week?"
+        case .welcome: return "Let’s plan your week"
+        case .area: return "Pick one part of your life"
         case .hours: return "Choose your weekly hours"
-        case .days: return "Give that time a place"
+        case .days: return "Pick a day"
         case .task: return "Add one thing to do"
         case .reminders: return "Get a reminder to check in"
-        case .complete: return "Your week has a starting point."
+        case .complete: return "Your first plan is ready"
         }
     }
 
     var message: String {
         switch self {
-        case .welcome: return "Add a Life area, give it some time, and plan one task."
-        case .area: return "Add one Life area, such as Home, Work, or Health."
-        case .hours: return "Choose how much time you want to plan and give your Life area a share."
-        case .days: return "Pick a day for some of the hours you set aside."
-        case .task: return "Pick one thing you want to get done this week."
+        case .welcome: return "You’ll pick one thing to make time for. We’ll show you where to tap."
+        case .area: return "Try Home, or pick something else you care about."
+        case .hours: return "How many hours do you want to plan this week? You can change this later."
+        case .days: return "Choose a day and give it 30 minutes."
+        case .task: return "Think of something small, like watering a plant."
         case .reminders:
-            return "By default, review your plan at 9 AM and reflect at 9 PM. Change either time in More → Daily Reminders."
+            return "Want a nudge? Check your plan at 9 AM and look back at 9 PM. You can change both times later."
         case .complete: return "Your time and task are saved. Keep planning whenever you’re ready."
         }
     }
@@ -201,7 +201,7 @@ struct LifeFirstWeekStory: View {
                 index < page || scene == .complete && index == page ? 1 : index == page ? 0.60 : 0
             }
             HStack {
-                Text("Your first week")
+                Text("Step \(page + 1) of \(count)")
                     .font(Spread.headline)
                     .accessibilityValue("Story \(page + 1) of \(count)")
                 Spacer(minLength: Spread.space2)

@@ -469,7 +469,7 @@ struct LifeQuickAdd: View {
     private var taskInstruction: String {
         if saving { return "Saving your task…" }
         if pendingTaskID != nil { return "Tap Retry saving to keep your task." }
-        if taskName.isEmpty { return "Tap Task name and enter one thing to do." }
+        if taskName.isEmpty { return "Type one thing to do, like “Water the plant.”" }
         return "Tap Add task to save it."
     }
 

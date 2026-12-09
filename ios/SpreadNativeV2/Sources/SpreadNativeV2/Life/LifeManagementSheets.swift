@@ -175,7 +175,7 @@ struct LifeReserveSheet: View {
         guard onClose != nil else { return nil }
         if planner.saveFailure != nil { return "Tap Retry saving to keep your planned time." }
         if placementSaved { return "Tap Done to continue." }
-        return "Tap + next to a day to give it some time."
+        return "Tap + beside the day you want. Each tap adds 30 minutes."
     }
 
     var body: some View {
@@ -184,8 +184,10 @@ struct LifeReserveSheet: View {
                 if let snapshot = planner.snapshot, let role = snapshot.roles.first(where: { $0.id == roleId }) {
                     VStack(alignment: .leading, spacing: Spread.space4) {
                         Text("\(SpreadHours.text(snapshot.remainingHours(for: roleId)))h still to place this week").font(.title2.bold())
-                        Text("Reserve time on the days that fit. Move a day's tasks before returning its last reserved hour.")
-                            .font(.subheadline).foregroundStyle(LifePalette.secondary)
+                        if onClose == nil {
+                            Text("Reserve time on the days that fit. Move a day's tasks before returning its last reserved hour.")
+                                .font(.subheadline).foregroundStyle(LifePalette.secondary)
+                        }
                         ForEach(0..<7, id: \.self) { position in
                             let day = PlannerOrder.day(weekKey: snapshot.weekKey, displayPosition: position)
                             let allocation = snapshot.allocations.first { $0.roleId == roleId && $0.day == day }

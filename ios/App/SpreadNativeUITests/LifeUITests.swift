@@ -235,7 +235,7 @@ final class LifeUITests: XCTestCase {
 
     func testAuditGuideAtLargestText() throws {
         launchEmptyFirstWeek(forceWelcome: true, largestText: true)
-        assertFirstWeekPrompt("Make room for what matters.")
+        assertFirstWeekPrompt("Let’s plan your week")
         let action = app.buttons["life-first-week-action"]
         XCTAssertGreaterThanOrEqual(action.frame.height, 44)
         waitUntilHittable(action)
@@ -705,17 +705,18 @@ final class LifeUITests: XCTestCase {
     func testFirstWeekGuideBuildsARealPlan() {
         let seededAreas = ##"{"currentWeek":"2026-11-16","hats":[{"id":"work","name":"Work","color":"#30B0C7","defaultHours":1,"category":"work"}],"weeks":{"2026-11-16":{"boxes":[{"hatId":"work","hours":1,"tasks":[]}],"allocations":[]}}}"##
         launchEmptyFirstWeek(forceWelcome: true, initialPlan: seededAreas)
-        assertFirstWeekPrompt("Make room for what matters.")
+        assertFirstWeekPrompt("Let’s plan your week")
         assertRequiredFirstWeek()
         capture("audit-first-week-welcome")
         app.buttons["life-first-week-action"].tap()
-        assertFirstWeekPrompt("What matters in your week?")
+        assertFirstWeekPrompt("Pick one part of your life")
         let addLifeAction = app.buttons["life-first-week-action"]
         addLifeAction.tap()
         let addLifeSheet = app.navigationBars["Add Life"]
         XCTAssertTrue(addLifeSheet.waitForExistence(timeout: 10))
         assertPlannerIsOutsideFirstWeek()
-        assertGuideInstruction("Choose a quick start or type a name for your Life area.")
+        assertGuideInstruction("Tap Home to try it, or pick your own.")
+        XCTAssertFalse(app.buttons["add-another-spread"].exists)
         let start = addLifeSheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.67))
         start.press(forDuration: 0.1, thenDragTo: end)
@@ -724,12 +725,14 @@ final class LifeUITests: XCTestCase {
         capture("audit-first-week-add-life-after-drag")
         app.buttons["add-life-cancel"].tap()
         XCTAssertTrue(addLifeSheet.waitForNonExistence(timeout: 10))
-        assertFirstWeekPrompt("What matters in your week?")
+        assertFirstWeekPrompt("Pick one part of your life")
         waitUntilHittable(addLifeAction)
         addLifeAction.tap()
         let home = app.buttons["quick-life-home"]
         waitUntilHittable(home)
+        app.buttons["quick-life-family"].tap()
         home.tap()
+        XCTAssertEqual(app.textFields.matching(identifier: "role-name-field").count, 1)
         assertGuideInstruction("Tap Save Life areas to continue.")
         let saveLife = app.buttons["save-spreads"]
         revealFirstWeekControl(saveLife)
@@ -737,7 +740,7 @@ final class LifeUITests: XCTestCase {
         saveLife.tap()
         assertFirstWeekPrompt("Choose your weekly hours")
         app.buttons["life-first-week-story-back"].tap()
-        assertFirstWeekPrompt("What matters in your week?")
+        assertFirstWeekPrompt("Pick one part of your life")
         app.buttons["life-first-week-story-next"].tap()
         assertFirstWeekPrompt("Choose your weekly hours")
 
@@ -745,27 +748,25 @@ final class LifeUITests: XCTestCase {
         let capacity = app.buttons["life-budget-capacity-value"]
         waitUntilHittable(capacity)
         assertPlannerIsOutsideFirstWeek()
-        assertGuideInstruction("Tap the weekly total to set your hours.")
+        assertGuideInstruction("Tap the number or Set hours.")
         XCTAssertFalse(app.buttons["life-budget-done"].isEnabled)
         capture("audit-first-week-weekly-hours")
         capacity.tap()
-        assertGuideInstruction("Enter your weekly hours, then tap Set.")
+        assertGuideInstruction("Use these hours or type your own. Then tap Set.")
         let hours = app.textFields["life-budget-capacity-input"]
         waitUntilHittable(hours)
-        hours.tap()
-        let previous = hours.value as? String ?? ""
-        hours.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: previous.count) + "12")
+        XCTAssertEqual(hours.value as? String, "3")
         app.buttons["life-budget-save-capacity"].tap()
         assertGuideInstruction("Tap Done to continue.")
         tapReadyGuideDone(app.buttons["life-budget-done"])
-        assertFirstWeekPrompt("Give that time a place")
+        assertFirstWeekPrompt("Pick a day")
         let next = app.buttons["life-first-week-action"]
         waitUntilHittable(next)
         next.tap()
         let placeHours = app.navigationBars["Place hours"]
         XCTAssertTrue(placeHours.waitForExistence(timeout: 10))
         assertPlannerIsOutsideFirstWeek()
-        assertGuideInstruction("Tap + next to a day to give it some time.")
+        assertGuideInstruction("Tap + beside the day you want. Each tap adds 30 minutes.")
         XCTAssertFalse(app.buttons["life-reserve-done"].isEnabled)
         capture("audit-first-week-place-hours")
         let increase = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Increase Home on ")).firstMatch
@@ -779,7 +780,7 @@ final class LifeUITests: XCTestCase {
         next.tap()
         XCTAssertTrue(app.navigationBars["Add a task"].waitForExistence(timeout: 10))
         assertPlannerIsOutsideFirstWeek()
-        assertGuideInstruction("Tap Task name and enter one thing to do.")
+        assertGuideInstruction("Type one thing to do, like “Water the plant.”")
         capture("audit-first-week-add-task")
         let taskName = app.textFields["life-add-task-name"]
         waitUntilHittable(taskName)
@@ -793,7 +794,7 @@ final class LifeUITests: XCTestCase {
         let later = app.buttons["life-first-week-reminders-skip"]
         waitUntilHittable(later)
         later.tap()
-        assertFirstWeekPrompt("Your week has a starting point.")
+        assertFirstWeekPrompt("Your first plan is ready")
         assertRequiredFirstWeek()
         waitUntilHittable(next)
         next.tap()
@@ -824,7 +825,7 @@ final class LifeUITests: XCTestCase {
         capture("audit-first-week-notification-permission", screenshot: XCUIScreen.main.screenshot())
         allow.tap()
 
-        assertFirstWeekPrompt("Your week has a starting point.")
+        assertFirstWeekPrompt("Your first plan is ready")
         waitUntilHittable(next)
         next.tap()
         XCTAssertEqual(openDailyReminderToggle().value as? String, "1")
@@ -845,9 +846,9 @@ final class LifeUITests: XCTestCase {
     func testFirstWeekFailedSaveLeavesDraftAndStepAvailable() {
         let name = "Home"
         launchEmptyFirstWeek(forceWelcome: true, failedSave: name)
-        assertFirstWeekPrompt("Make room for what matters.")
+        assertFirstWeekPrompt("Let’s plan your week")
         app.buttons["life-first-week-action"].tap()
-        assertFirstWeekPrompt("What matters in your week?")
+        assertFirstWeekPrompt("Pick one part of your life")
         app.buttons["life-first-week-action"].tap()
         let preset = app.buttons["quick-life-home"]
         waitUntilHittable(preset)
@@ -871,7 +872,7 @@ final class LifeUITests: XCTestCase {
     func testFirstWeekResumesAtHoursAfterAnAreaWasSaved() {
         launchEmptyFirstWeek(forceWelcome: true)
         app.buttons["life-first-week-action"].tap()
-        assertFirstWeekPrompt("What matters in your week?")
+        assertFirstWeekPrompt("Pick one part of your life")
         app.buttons["life-first-week-action"].tap()
         let home = app.buttons["quick-life-home"]
         waitUntilHittable(home)

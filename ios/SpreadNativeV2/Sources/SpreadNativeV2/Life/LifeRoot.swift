@@ -667,8 +667,8 @@ struct LifeRoot: View {
 
         var instruction: String {
             switch self {
-            case .weeklyTotal: return "Tap the weekly total to set your hours."
-            case .entry: return "Enter your weekly hours, then tap Set."
+            case .weeklyTotal: return "Tap the number or Set hours."
+            case .entry: return "Use these hours or type your own. Then tap Set."
             case .areaHours: return "Tap the right arrow to give your Life area some hours."
             case .retry: return "Tap Retry saving to keep your hours."
             case .done: return "Tap Done to continue."
@@ -740,7 +740,13 @@ struct LifeRoot: View {
                 value: capacity.map { SpreadHours.text($0) + "h" } ?? "Set hours",
                 detail: "Weekly total",
                 onValue: {
-                    budgetCapacityText = capacity.map(SpreadHours.text) ?? ""
+                    if guideTarget != nil {
+                        let needsAreaTime = snapshot.roles.first { $0.id == budgetRoleID }?.hours == 0
+                        let minimum = max(1, assigned + (needsAreaTime ? 0.5 : 0))
+                        budgetCapacityText = SpreadHours.text(min(168, max(capacity ?? 0, minimum)))
+                    } else {
+                        budgetCapacityText = capacity.map(SpreadHours.text) ?? ""
+                    }
                     capacityEntryVisible = true
                     capacityInputFocused = true
                 },
