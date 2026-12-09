@@ -458,6 +458,7 @@ struct LifeQuickAdd: View {
     let roleId: String
     var day: String? = nil
     let onOpenTask: (String, String) -> Void
+    var onCancel: (() -> Void)? = nil
     @State private var expanded = false
     @State private var title = ""
     @State private var saving = false
@@ -465,7 +466,7 @@ struct LifeQuickAdd: View {
     @FocusState private var focused: Bool
     var body: some View {
         VStack(alignment: .leading, spacing: Spread.space2) {
-            if expanded {
+            if expanded || onCancel != nil {
                 TextField("Task name", text: $title).focused($focused).submitLabel(.done)
                     .frame(minHeight: Spread.minimumTarget).onSubmit { Task { await save() } }
                     .disabled(pendingTaskID != nil)
@@ -479,8 +480,12 @@ struct LifeQuickAdd: View {
                         title = ""
                         pendingTaskID = nil
                         focused = false
+                        onCancel?()
                     }.disabled(saving).opacity(saving ? Spread.disabledOpacity : 1)
                 }.frame(minHeight: Spread.minimumTarget)
+                if onCancel != nil, let error = planner.error ?? planner.saveFailure {
+                    Text(error).font(.callout).foregroundStyle(Spread.danger)
+                }
             } else {
                 Button {
                     withAnimation(reduceMotion ? nil : SpreadTactile.settle) { expanded = true }
@@ -499,6 +504,7 @@ struct LifeQuickAdd: View {
         guard !name.isEmpty else { return }
         saving = true
         defer { saving = false }
+        let session = planner.state?.sessionId
         let profile = planner.state?.envelope.profileId
         let week = planner.snapshot?.weekKey
         let task: PlannerTask?
@@ -516,7 +522,8 @@ struct LifeQuickAdd: View {
             saved = await planner.send(action)
             task = planner.snapshot?.tasks.first { $0.roleId == roleId && !before.contains($0.id) }
         }
-        guard planner.state?.envelope.profileId == profile, planner.snapshot?.weekKey == week else { return }
+        guard planner.state?.sessionId == session, planner.state?.envelope.profileId == profile,
+              planner.snapshot?.weekKey == week else { return }
         guard saved, let task else {
             pendingTaskID = planner.saveFailure != nil ? task?.id : nil
             return

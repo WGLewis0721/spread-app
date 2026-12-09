@@ -706,15 +706,19 @@ final class LifeUITests: XCTestCase {
     func testFirstWeekGuideBuildsARealPlan() {
         launchEmptyFirstWeek(forceWelcome: true)
         assertFirstWeekPrompt("Make room for what matters.")
-        let more = app.buttons["life-more"]
-        XCTAssertFalse(more.exists && more.isEnabled && more.isHittable, "The welcome story should block the planner")
         app.buttons["life-first-week-action"].tap()
         assertFirstWeekPrompt("What matters in your week?")
-        XCTAssertFalse(more.exists && more.isEnabled && more.isHittable, "Changing slides should keep the planner blocked")
         let addLifeAction = app.buttons["life-first-week-action"]
         addLifeAction.tap()
         let addLifeSheet = app.navigationBars["Add Life"]
         XCTAssertTrue(addLifeSheet.waitForExistence(timeout: 10))
+        assertPlannerIsOutsideFirstWeek()
+        let start = addLifeSheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.67))
+        start.press(forDuration: 0.1, thenDragTo: end)
+        XCTAssertTrue(addLifeSheet.exists, "Dragging down must keep Add Life on screen.")
+        assertPlannerIsOutsideFirstWeek()
+        capture("audit-first-week-add-life-after-drag")
         app.buttons["add-life-cancel"].tap()
         XCTAssertTrue(addLifeSheet.waitForNonExistence(timeout: 10))
         assertFirstWeekPrompt("What matters in your week?")
@@ -736,7 +740,9 @@ final class LifeUITests: XCTestCase {
 
         app.buttons["life-first-week-action"].tap()
         let capacity = app.buttons["life-budget-capacity-value"]
-        revealFirstWeekControl(capacity)
+        waitUntilHittable(capacity)
+        assertPlannerIsOutsideFirstWeek()
+        capture("audit-first-week-weekly-hours")
         capacity.tap()
         let hours = app.textFields["life-budget-capacity-input"]
         waitUntilHittable(hours)
@@ -752,6 +758,8 @@ final class LifeUITests: XCTestCase {
         next.tap()
         let placeHours = app.navigationBars["Place hours"]
         XCTAssertTrue(placeHours.waitForExistence(timeout: 10))
+        assertPlannerIsOutsideFirstWeek()
+        capture("audit-first-week-place-hours")
         let increase = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Increase Home on ")).firstMatch
         waitUntilHittable(increase)
         increase.tap()
@@ -760,18 +768,14 @@ final class LifeUITests: XCTestCase {
         assertFirstWeekPrompt("Add one thing to do")
         waitUntilHittable(next)
         next.tap()
-        let addTask = app.buttons["Add a task"].firstMatch
-        waitUntilHittable(addTask)
-        addTask.tap()
+        XCTAssertTrue(app.navigationBars["Add a task"].waitForExistence(timeout: 10))
+        assertPlannerIsOutsideFirstWeek()
+        capture("audit-first-week-add-task")
         let taskName = app.textFields["life-add-task-name"]
         waitUntilHittable(taskName)
         taskName.tap()
         taskName.typeText("Make dinner")
         app.buttons["Add task"].tap()
-        let done = app.buttons["task-sheet-done"]
-        waitUntilHittable(done)
-        done.tap()
-        XCTAssertTrue(done.waitForNonExistence(timeout: 10))
         assertFirstWeekPrompt("Get a reminder to check in")
         XCTAssertEqual(next.label, "Enable reminders")
         capture("audit-first-week-reminder-offer")
@@ -898,6 +902,13 @@ final class LifeUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts.matching(identifier: "life-first-week-title")
             .matching(NSPredicate(format: "label == %@", text)).firstMatch.waitForExistence(timeout: 15),
             "Expected first-week prompt: \(text)")
+        assertPlannerIsOutsideFirstWeek()
+    }
+
+    private func assertPlannerIsOutsideFirstWeek(file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertFalse(app.buttons["life-more"].exists, "The planner header must be absent during the guide.", file: file, line: line)
+        XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "life-page").firstMatch.exists,
+                       "The Life page must be absent during the guide.", file: file, line: line)
     }
 
     private func revealFirstWeekControl(_ control: XCUIElement) {

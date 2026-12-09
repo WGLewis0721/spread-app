@@ -37,10 +37,11 @@ struct LifeRoot: View {
     @ObservedObject var focusTimer: SpreadFocusTimer
     let onMore: () -> Void
     let onOpenTask: (String, String) -> Void
-    let onNewRole: ((() -> Void)?) -> Void
+    let onNewRole: () -> Void
     let canOfferFirstWeek: Bool
     let firstWeekReplay: Int
     @Binding var ritualWeekDay: String?
+    @Binding var firstWeekActive: Bool
     @AccessibilityFocusState private var navigationFocused: Bool
     @AccessibilityFocusState private var openerFocused: Bool
     @State private var destination: LifeDestination = .life
@@ -70,9 +71,8 @@ struct LifeRoot: View {
     @State private var checkedFirstWeekOffer = false
     @State private var firstWeekScope: FirstWeekScope?
     @State private var firstWeekStep: LifeFirstWeekStep?
-    @State private var firstWeekStoryOpen = false
-    @State private var firstWeekTaskRole: String?
-    @State private var firstWeekTaskScroll = 0
+    @State private var firstWeekEditor: LifeFirstWeekStep?
+    @State private var firstWeekStartingAreas: Set<String> = []
     @AppStorage(LifeFirstWeekStep.remindersSkippedKey) private var firstWeekRemindersSkipped = false
     @AppStorage(SpreadDailyRitual.enabledKey) private var dailyRemindersEnabled = false
     /// A Life card a widget asked to open. It waits for today's week to be on screen, then focuses.
@@ -86,9 +86,8 @@ struct LifeRoot: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
 
-    var body: some View {
-        let showingStory = showsFirstWeek && firstWeekStoryOpen
-        let plannerSurface = GeometryReader { geometry in
+    private var plannerSurface: some View {
+        GeometryReader { geometry in
             ZStack(alignment: .leading) {
                 LifePalette.canvas.ignoresSafeArea()
                 HStack(spacing: 0) {
@@ -139,34 +138,15 @@ struct LifeRoot: View {
                             // top so the card lands in a fixed slot. Closing scrolls only as far
                             // as needed to show the closed card's strip in the stack.
                             .onChange(of: focusedRole) { old, new in
-                                let guideOpensTasks = new != nil && new == firstWeekTaskRole
-                                tasksOpen = guideOpensTasks
+                                tasksOpen = false
                                 if new != nil { budgetExpanded = false }
                                 withAnimation(reduceMotion ? nil : SpreadTactile.walletFocus) {
-                                    if new != nil && !guideOpensTasks {
+                                    if new != nil {
                                         proxy.scrollTo("life-top", anchor: .top)
                                     } else if let old {
                                         proxy.scrollTo("life-slot-" + old)
                                     }
                                 }
-                            }
-                            .onChange(of: tasksOpen) { _, isOpen in
-                                guard isOpen, firstWeekTaskRole != nil else { return }
-                                firstWeekTaskRole = nil
-                                firstWeekTaskScroll += 1
-                            }
-                            .onChange(of: firstWeekTaskScroll) { _, _ in
-                                withAnimation(reduceMotion ? nil : SpreadTactile.snap) {
-                                    proxy.scrollTo("life-task-notebook", anchor: .center)
-                                }
-                            }
-                            .onChange(of: budgetExpanded) { _, expanded in
-                                if expanded, case .hours = firstWeekStep {
-                                    proxy.scrollTo("life-budget-editor", anchor: .top)
-                                }
-                            }
-                            .onChange(of: firstWeekReplay) { _, _ in
-                                proxy.scrollTo("life-top", anchor: .top)
                             }
                         }
                     } else {
@@ -187,24 +167,30 @@ struct LifeRoot: View {
                 if newWidth >= 820 { navigationOpen = false }
             }
         }
-        ZStack {
-            plannerSurface
-                .foregroundStyle(LifePalette.ink).tint(LifePalette.accent)
-                .opacity(showingStory ? 0 : 1)
-                .accessibilityHidden(showingStory)
-                .disabled(showingStory)
-                .allowsHitTesting(!showingStory)
-            if showingStory {
-                LifeFirstWeekStory(chapter: firstWeekChapter, onAction: performFirstWeekAction,
-                                   onSkip: finishFirstWeek, onSkipReminders: { firstWeekRemindersSkipped = true })
+    }
+
+    var body: some View {
+        Group {
+            if showsFirstWeek {
+                firstWeekSurface
+            } else if checkingFirstWeek {
+                ZStack {
+                    Spread.artGround.ignoresSafeArea()
+                    ProgressView("Opening your plan…").tint(.white).foregroundStyle(.white)
+                }
+            } else {
+                plannerSurface
+                    .foregroundStyle(LifePalette.ink).tint(LifePalette.accent)
             }
+        }
+        .onChange(of: blocksPlanner, initial: true) { _, blocked in
+            firstWeekActive = blocked
+            if !blocked { openPendingWidgetRoutes() }
         }
         .onChange(of: planner.snapshot, initial: true) { _, _ in refreshFirstWeek() }
         .onChange(of: planner.busy) { _, _ in refreshFirstWeek() }
         .onChange(of: planner.saveFailure) { _, _ in refreshFirstWeek() }
-        .onChange(of: budgetExpanded) { _, expanded in
-            if !expanded { refreshFirstWeek() }
-        }
+        .onChange(of: planner.recoveryNotice) { _, _ in refreshFirstWeek() }
         .onChange(of: currentFirstWeekScope) { _, scope in
             if firstWeekScope != nil && firstWeekScope != scope { dismissFirstWeek() }
         }
@@ -213,9 +199,10 @@ struct LifeRoot: View {
             focusedRole = nil
             tasksOpen = false
             budgetExpanded = false
+            firstWeekStartingAreas = Set(snapshot.roles.map(\.id))
             firstWeekScope = scope
             firstWeekStep = .next(in: snapshot)
-            firstWeekStoryOpen = true
+            navigationOpen = false
             navigate(.life)
         }
         .onChange(of: ritualWeekDay) { _, day in
@@ -223,11 +210,7 @@ struct LifeRoot: View {
         }
         .task { await planner.refresh() }
         .task(id: planner.snapshot != nil) {
-            if planner.snapshot != nil {
-                openTodayFromWidgetIfNeeded()
-                openFocusFromActivityIfNeeded()
-                openLifeCardFromWidgetIfNeeded()
-            }
+            openPendingWidgetRoutes()
         }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("SpreadOpenToday"))) { _ in
             openTodayFromWidgetIfNeeded()
@@ -310,6 +293,7 @@ struct LifeRoot: View {
         .modifier(LifeDebugDynamicTypeOverride())
         #endif
     }
+
     private var pageTransition: AnyTransition {
         if reduceMotion { return .opacity }
         return .asymmetric(
@@ -379,14 +363,11 @@ struct LifeRoot: View {
     }
     private func life(_ snapshot: PlannerSnapshot, viewportHeight: CGFloat, viewportWidth: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: Spread.space4) {
-            if showsFirstWeek {
-                firstWeekPrompt
-            }
             if !lifeFocused {
                 lifeOverview(snapshot)
                     .transition(.opacity)
             }
-            if snapshot.roles.isEmpty && !showsFirstWeek {
+            if snapshot.roles.isEmpty {
                 // Designed empty state: a heading, one plain sentence and the single creation action.
                 VStack(alignment: .leading, spacing: 6) {
                     Text("No Life areas yet").font(.title3.bold()).foregroundStyle(LifePalette.ink)
@@ -458,34 +439,44 @@ struct LifeRoot: View {
         firstWeekScope != nil && firstWeekScope == currentFirstWeekScope
     }
 
+    private var checkingFirstWeek: Bool {
+        canOfferFirstWeek && !checkedFirstWeekOffer && planner.error == nil
+    }
+
+    private var blocksPlanner: Bool { showsFirstWeek || checkingFirstWeek }
+
     private func refreshFirstWeek() {
-        guard let scope = currentFirstWeekScope, let snapshot = planner.snapshot,
-              !planner.busy, planner.saveFailure == nil else { return }
+        guard let scope = currentFirstWeekScope, let snapshot = planner.snapshot, !planner.busy else { return }
         if let firstWeekScope {
-            guard firstWeekScope == scope, let firstWeekStep else { return }
-            // Let people finish editing both the weekly total and their area budget.
-            if budgetExpanded, case .hours = firstWeekStep { return }
-            let next = LifeFirstWeekStep.next(in: snapshot, preferredRoleID: firstWeekStep.roleID)
-            if next.chapter != firstWeekStep.chapter {
-                firstWeekStoryOpen = true
+            guard firstWeekScope == scope, let firstWeekStep, planner.saveFailure == nil else { return }
+            // A deleted area cannot leave the guide in an editor with no target.
+            if let id = firstWeekEditor?.roleID, !snapshot.roles.contains(where: { $0.id == id }) {
+                firstWeekEditor = nil
+            }
+            var roleID = firstWeekStep.roleID
+            if firstWeekStep == .area {
+                // Seeded areas already exist when the guide asks the person to add their first one.
+                guard let created = snapshot.roles.first(where: { !firstWeekStartingAreas.contains($0.id) }) else { return }
+                roleID = created.id
                 let defaults = UserDefaults.standard
-                if firstWeekStep == .area, next.roleID != nil,
-                   defaults.string(forKey: LifeFirstWeekStep.pendingProfileKey) == scope.profileID {
+                if defaults.string(forKey: LifeFirstWeekStep.pendingProfileKey) == scope.profileID {
                     defaults.set(scope.weekKey, forKey: LifeFirstWeekStep.pendingWeekKey)
+                    defaults.set(created.id, forKey: LifeFirstWeekStep.pendingRoleKey)
                 }
             }
-            self.firstWeekStep = next
+            let next = LifeFirstWeekStep.next(in: snapshot, preferredRoleID: roleID)
+            // Keep the editor in place while a person finishes making changes.
+            if firstWeekEditor == nil { self.firstWeekStep = next }
         } else if canOfferFirstWeek && !checkedFirstWeekOffer {
             checkedFirstWeekOffer = true
             let defaults = UserDefaults.standard
             let pendingProfile = defaults.string(forKey: LifeFirstWeekStep.pendingProfileKey)
             let pendingWeek = defaults.string(forKey: LifeFirstWeekStep.pendingWeekKey)
-            guard planner.recoveryNotice == nil,
+            guard planner.recoveryNotice == nil, planner.saveFailure == nil,
                   LifeFirstWeekStep.canStart(in: snapshot, profileID: scope.profileID, defaults: defaults) else { return }
             firstWeekScope = scope
-            firstWeekStoryOpen = true
             if pendingProfile == scope.profileID, pendingWeek == scope.weekKey || !snapshot.isUntouchedFirstRun {
-                firstWeekStep = .next(in: snapshot)
+                firstWeekStep = .next(in: snapshot, preferredRoleID: defaults.string(forKey: LifeFirstWeekStep.pendingRoleKey))
             }
             defaults.set(scope.profileID, forKey: LifeFirstWeekStep.pendingProfileKey)
         }
@@ -494,14 +485,15 @@ struct LifeRoot: View {
     private func dismissFirstWeek() {
         firstWeekScope = nil
         firstWeekStep = nil
-        firstWeekStoryOpen = false
-        firstWeekTaskRole = nil
+        firstWeekEditor = nil
+        firstWeekStartingAreas = []
     }
 
     private func finishFirstWeek() {
         UserDefaults.standard.set(true, forKey: LifeFirstWeekStep.handledKey)
         UserDefaults.standard.removeObject(forKey: LifeFirstWeekStep.pendingProfileKey)
         UserDefaults.standard.removeObject(forKey: LifeFirstWeekStep.pendingWeekKey)
+        UserDefaults.standard.removeObject(forKey: LifeFirstWeekStep.pendingRoleKey)
         dismissFirstWeek()
     }
 
@@ -510,60 +502,71 @@ struct LifeRoot: View {
         return chapter == .complete && !dailyRemindersEnabled && !firstWeekRemindersSkipped ? .reminders : chapter
     }
 
-    private var firstWeekPrompt: some View {
-        LifeFirstWeekPrompt(title: firstWeekChapter.title, message: firstWeekChapter.message,
-                            actionTitle: firstWeekChapter.actionTitle, onAction: performFirstWeekAction,
-                            onDismiss: finishFirstWeek)
+    // Each guide editor replaces the story at the root. The planner is mounted only after leaving the guide.
+    @ViewBuilder private var firstWeekSurface: some View {
+        switch firstWeekEditor {
+        case .area:
+            NewSpreadSheet(planner: planner, onClose: closeFirstWeekEditor)
+        case .hours:
+            if let snapshot = planner.snapshot {
+                ScrollView {
+                    budgetEditor(snapshot, onDone: closeFirstWeekEditor)
+                        .frame(maxWidth: 620).padding(Spread.space4).frame(maxWidth: .infinity)
+                }
+                .scrollDismissesKeyboard(.interactively)
+                .foregroundStyle(LifePalette.ink)
+                .tint(LifePalette.accent)
+                .background(LifePalette.canvas.ignoresSafeArea())
+            }
+        case .days(let id):
+            LifeReserveSheet(planner: planner, roleId: id, onClose: closeFirstWeekEditor)
+        case .task(let id):
+            SpreadSheetStack(canvas: LifePalette.canvas) {
+                ScrollView {
+                    LifeQuickAdd(planner: planner, roleId: id, onOpenTask: { _, _ in closeFirstWeekEditor() },
+                                 onCancel: closeFirstWeekEditor)
+                        .padding(Spread.space4)
+                        .lifeSurface()
+                        .frame(maxWidth: 620).padding(Spread.space4).frame(maxWidth: .infinity)
+                }
+                .scrollDismissesKeyboard(.interactively)
+                .foregroundStyle(LifePalette.ink)
+                .navigationTitle("Add a task").navigationBarTitleDisplayMode(.inline)
+            }
+        case .complete, nil:
+            LifeFirstWeekStory(chapter: firstWeekChapter, onAction: performFirstWeekAction,
+                               onSkip: finishFirstWeek, onSkipReminders: { firstWeekRemindersSkipped = true })
+        }
+    }
+
+    private func closeFirstWeekEditor() {
+        guard showsFirstWeek else { return }
+        firstWeekEditor = nil
+        planner.error = nil
+        planner.hoursShortage = nil
+        refreshFirstWeek()
     }
 
     private func performFirstWeekAction() {
-        if firstWeekChapter == .reminders {
-            firstWeekStoryOpen = true
-            return
-        }
-        if firstWeekStep == nil {
-            firstWeekStep = .area
-            firstWeekStoryOpen = true
-            return
-        }
-        firstWeekStoryOpen = false
+        guard firstWeekChapter != .reminders else { return }
         switch firstWeekStep {
-        case nil: return
-        case .area:
-            onNewRole {
-                if showsFirstWeek && firstWeekStep == .area { firstWeekStoryOpen = true }
-            }
+        case nil:
+            // The seed includes default Life areas, but a new planner should choose an area first.
+            firstWeekStartingAreas = Set(planner.snapshot?.roles.map(\.id) ?? [])
+            firstWeekStep = .area
         case .hours(let id):
-            navigate(.life)
-            openBudget(for: id)
-        case .days(let id):
-            localSheet = .reserve(id)
-        case .task(let id):
-            navigate(.life)
-            openFirstWeekTasks(for: id)
+            prepareBudget(for: id)
+            firstWeekEditor = firstWeekStep
+        case .area, .days, .task:
+            firstWeekEditor = firstWeekStep
         case .complete:
             finishFirstWeek()
             navigate(.week)
         }
     }
 
-    private func openFirstWeekTasks(for roleID: String) {
-        firstWeekTaskRole = roleID
-        withAnimation(reduceMotion ? nil : SpreadTactile.walletFocus) {
-            if focusedRole == roleID {
-                if tasksOpen {
-                    firstWeekTaskRole = nil
-                    firstWeekTaskScroll += 1
-                } else {
-                    tasksOpen = true
-                }
-            } else {
-                focusedRole = roleID
-            }
-        }
-    }
     private var newLifeArea: some View {
-        Button { onNewRole(nil) } label: {
+        Button(action: onNewRole) label: {
             HStack(spacing: 10) {
                 SpreadIcon(name: "lucide-circle-plus", size: 22)
                     .font(.title3)
@@ -601,7 +604,6 @@ struct LifeRoot: View {
                     .transition(SpreadTactile.walletDetailReveal(
                         reduceMotion: reduceMotion, reduceTransparency: reduceTransparency))
                     .accessibilityIdentifier("life-budget-editor")
-                    .id("life-budget-editor")
             }
         }
         .accessibilityElement(children: .contain)
@@ -629,19 +631,22 @@ struct LifeRoot: View {
         .accessibilityIdentifier("life-weekly-time-summary")
     }
 
-    private func openBudget(for roleID: String?) {
+    private func prepareBudget(for roleID: String?) {
         budgetRoleID = roleID
         budgetCapacityText = planner.snapshot?.life?.capacityHours.map(SpreadHours.text) ?? ""
         capacityEntryVisible = false
         budgetError = nil
+    }
+
+    private func openBudget(for roleID: String?) {
+        prepareBudget(for: roleID)
         withAnimation(reduceMotion ? nil : SpreadTactile.walletFocus) {
             focusedRole = nil
             budgetExpanded = true
         }
-        LifeFeedback.selection()
     }
 
-    private func budgetEditor(_ snapshot: PlannerSnapshot) -> some View {
+    private func budgetEditor(_ snapshot: PlannerSnapshot, onDone: (() -> Void)? = nil) -> some View {
         let assigned = LifeBudgetBarMath.assigned(snapshot.roles)
         let capacity = snapshot.life?.capacityHours
         return VStack(alignment: .leading, spacing: 14) {
@@ -649,10 +654,15 @@ struct LifeRoot: View {
                 Text("Your weekly hours").font(.headline).accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button("Done") {
-                    withAnimation(reduceMotion ? nil : SpreadTactile.walletFocus) {
-                        budgetExpanded = false
+                    if let onDone { onDone() }
+                    else {
+                        withAnimation(reduceMotion ? nil : SpreadTactile.walletFocus) {
+                            budgetExpanded = false
+                        }
                     }
                 }
+                .frame(minHeight: Spread.minimumTarget)
+                .disabled(onDone != nil && planner.busy)
                 .accessibilityIdentifier("life-budget-done")
             }
             if snapshot.recurringPlans?.isEmpty == false {
@@ -771,9 +781,14 @@ struct LifeRoot: View {
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("life-budget-role-controls")
             }
-            if let budgetError {
-                Text(budgetError).font(.callout).foregroundStyle(Spread.danger)
+            if let message = budgetError ?? (onDone == nil ? nil : (planner.error ?? planner.saveFailure)) {
+                Text(message).font(.callout).foregroundStyle(Spread.danger)
                     .accessibilityIdentifier("life-budget-error")
+            }
+            if onDone != nil && planner.saveFailure != nil {
+                Button("Retry saving") { Task { _ = await planner.send(["type": "retrySave"]) } }
+                    .frame(minHeight: Spread.minimumTarget)
+                    .disabled(planner.busy)
             }
         }
         .padding(Spread.space4)
@@ -836,7 +851,6 @@ struct LifeRoot: View {
                 .background(LifePalette.fill, in: RoundedRectangle(cornerRadius: Spread.radiusInset))
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("life-task-notebook")
-                .id("life-task-notebook")
             }
             HStack(spacing: Spread.space3) {
                 VStack(alignment: .leading, spacing: Spread.space1) {
@@ -1114,8 +1128,14 @@ struct LifeRoot: View {
         Color(hex: role.color)
     }
 
+    private func openPendingWidgetRoutes() {
+        openTodayFromWidgetIfNeeded()
+        openFocusFromActivityIfNeeded()
+        openLifeCardFromWidgetIfNeeded()
+    }
+
     private func openFocusFromActivityIfNeeded() {
-        guard UserDefaults.standard.bool(forKey: "native.widget.openFocus"),
+        guard !blocksPlanner, UserDefaults.standard.bool(forKey: "native.widget.openFocus"),
               planner.snapshot != nil else { return }
         UserDefaults.standard.removeObject(forKey: "native.widget.openFocus")
         preferredFocusRoleId = focusTimer.session?.roleId
@@ -1124,7 +1144,7 @@ struct LifeRoot: View {
 
     /// A Life card widget shows this week's cards, so a tap goes to today's week first, then to that card.
     private func openLifeCardFromWidgetIfNeeded() {
-        guard let id = UserDefaults.standard.string(forKey: "native.widget.openLifeCard"),
+        guard !blocksPlanner, let id = UserDefaults.standard.string(forKey: "native.widget.openLifeCard"),
               let snapshot = planner.snapshot else { return }
         UserDefaults.standard.removeObject(forKey: "native.widget.openLifeCard")
         pendingWidgetCard = id
@@ -1151,7 +1171,7 @@ struct LifeRoot: View {
     }
 
     private func openTodayFromWidgetIfNeeded() {
-        guard UserDefaults.standard.bool(forKey: "native.widget.openToday"),
+        guard !blocksPlanner, UserDefaults.standard.bool(forKey: "native.widget.openToday"),
               planner.snapshot != nil else { return }
         UserDefaults.standard.removeObject(forKey: "native.widget.openToday")
         navigate(.week)

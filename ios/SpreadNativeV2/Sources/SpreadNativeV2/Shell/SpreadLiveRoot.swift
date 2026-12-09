@@ -11,12 +11,12 @@ public struct SpreadLiveRoot: View {
     @ObservedObject var planner: LivePlanner
     @StateObject private var focusTimer = SpreadFocusTimer()
     let recovery: () -> Void
-    // Capture eligibility before the launch task records the current release as seen.
+    // Capture eligibility before the launch task increments the count.
     private let canOfferFirstWeek: Bool
 
     @State private var appearance: SpreadAppearance = SpreadAppearancePreference.read()
     @State private var sheet: LiveSheet?
-    @State private var onNewRoleDismiss: (() -> Void)?
+    @State private var firstWeekActive: Bool
     @State private var dailyRitual: SpreadDailyRitual?
     @State private var ritualWeekDay: String?
     @Environment(\.colorScheme) private var colorScheme
@@ -45,15 +45,15 @@ public struct SpreadLiveRoot: View {
             UserDefaults.standard.removeObject(forKey: LifeFirstWeekStep.handledKey)
             UserDefaults.standard.removeObject(forKey: LifeFirstWeekStep.pendingProfileKey)
             UserDefaults.standard.removeObject(forKey: LifeFirstWeekStep.pendingWeekKey)
+            UserDefaults.standard.removeObject(forKey: LifeFirstWeekStep.pendingRoleKey)
             UserDefaults.standard.removeObject(forKey: LifeFirstWeekStep.launchCountKey)
             UserDefaults.standard.removeObject(forKey: LifeFirstWeekStep.remindersSkippedKey)
             UserDefaults.standard.removeObject(forKey: SpreadReleaseNotes.lastSeenKey)
         }
         #endif
-        let defaults = UserDefaults.standard
-        canOfferFirstWeek = !defaults.bool(forKey: LifeFirstWeekStep.handledKey)
-            && (defaults.integer(forKey: LifeFirstWeekStep.launchCountKey) == 0
-                || defaults.string(forKey: LifeFirstWeekStep.pendingProfileKey) != nil)
+        let offerFirstWeek = LifeFirstWeekStep.shouldOfferOnLaunch(defaults: .standard)
+        canOfferFirstWeek = offerFirstWeek
+        _firstWeekActive = State(initialValue: offerFirstWeek)
     }
 
     public var body: some View {
@@ -62,21 +62,17 @@ public struct SpreadLiveRoot: View {
             focusTimer: focusTimer,
             onMore: { sheet = .more },
             onOpenTask: { sheet = .task($0, $1) },
-            onNewRole: { onDismiss in
-                onNewRoleDismiss = onDismiss
-                sheet = .newRole
-            },
+            onNewRole: { sheet = .newRole },
             canOfferFirstWeek: canOfferFirstWeek,
             firstWeekReplay: firstWeekReplay,
-            ritualWeekDay: $ritualWeekDay
+            ritualWeekDay: $ritualWeekDay,
+            firstWeekActive: $firstWeekActive
         )
         .onChange(of: appearance) { _, value in SpreadAppearancePreference.write(value) }
-        .sheet(item: $sheet, onDismiss: {
-            let onDismiss = onNewRoleDismiss
-            onNewRoleDismiss = nil
-            onDismiss?()
-            openDailyRitualIfPossible()
-        }) { current in sheetContent(current) }
+        .sheet(item: $sheet, onDismiss: openDailyRitualIfPossible) { current in sheetContent(current) }
+        .onChange(of: firstWeekActive) { _, active in
+            if !active { openDailyRitualIfPossible() }
+        }
         .sheet(item: $dailyRitual, onDismiss: openDailyRitualIfPossible) { ritual in
             LifeDailyRitualSheet(planner: planner, ritual: ritual) { day in
                 ritualWeekDay = day
@@ -171,7 +167,7 @@ public struct SpreadLiveRoot: View {
             // Show only when the real planner is ready, not over its launch screen.
             openDailyRitualIfPossible()
             guard let state = planner.state, sheet == nil, whatsNew == nil, dailyRitual == nil else { return }
-            if canOfferFirstWeek, planner.recoveryNotice == nil,
+            if canOfferFirstWeek, planner.recoveryNotice == nil, planner.saveFailure == nil,
                LifeFirstWeekStep.canStart(in: state.envelope.snapshot, profileID: state.envelope.profileId,
                                           defaults: .standard) { return }
             // Keep What's New out of the first-week guide. Other launches can open unseen notes.
@@ -192,7 +188,7 @@ public struct SpreadLiveRoot: View {
 
     private func openDailyRitualIfPossible() {
         let key = "native.notification.openRitual"
-        guard planner.snapshot != nil, dailyRitual == nil, sheet == nil, whatsNew == nil,
+        guard !firstWeekActive, planner.snapshot != nil, dailyRitual == nil, sheet == nil, whatsNew == nil,
               let identifier = UserDefaults.standard.string(forKey: key),
               let ritual = SpreadDailyRitual(rawValue: identifier) else { return }
         UserDefaults.standard.removeObject(forKey: key)
@@ -207,7 +203,8 @@ public struct SpreadLiveRoot: View {
 
     private var errorShown: Binding<Bool> {
         Binding(get: {
-            // The Add Life sheet keeps drafts and presents its own save/retry status.
+            // Guide editors and Add Life keep drafts and present save errors inline.
+            if firstWeekActive { return false }
             if case .newRole = sheet { return false }
             return planner.error != nil
         }, set: {
@@ -251,6 +248,7 @@ public struct SpreadLiveRoot: View {
         case .more:
             MoreSheet(planner: planner, focusTimer: focusTimer, backup: { sheet = .backup },
                       showProfiles: { sheet = .profiles }, replayFirstWeek: {
+                          if planner.snapshot != nil { firstWeekActive = true }
                           sheet = nil
                           firstWeekReplay += 1
                       }, appearance: $appearance)
