@@ -8,6 +8,9 @@ import { buildWeekDocument, weekDocumentText } from "./week-document.ts";
 import { weekDocumentHTML } from "./native-v2-export.ts";
 import { dayMarks, monthGrid } from "./month.ts";
 import { activeDeletedTasks } from "./week-month-operations.ts";
+import { actualTimeCorrection, localCaptureRequest, type CaptureContext, type CaptureReceipt } from "./local-capture.ts";
+import { confirmCaptureMirror } from "./native-mirror.ts";
+import { isNativeApp } from "./native.ts";
 
 const id = z.string().trim().min(1).max(200);
 const text = z.string().trim().min(1).max(10000);
@@ -158,6 +161,9 @@ const action = z.discriminatedUnion("type", [
     hours: hours.refine((n) => n > 0),
   }),
   z.strictObject({ type: z.literal("addTask"), roleId: id, text, life: z.boolean().optional() }),
+  z.strictObject({ type: z.literal("captureContext") }),
+  z.strictObject({ type: z.literal("saveLocalCapture"), capture: localCaptureRequest }),
+  z.strictObject({ type: z.literal("correctActualTime"), correction: actualTimeCorrection }),
   z.strictObject({ type: z.literal("addTaskForDay"), roleId: id, text, day, life: z.boolean().optional() }),
   z.strictObject({ type: z.literal("editTask"), roleId: id, taskId: id, text }),
   z.strictObject({ type: z.literal("toggleTask"), roleId: id, taskId: id }),
@@ -188,6 +194,8 @@ export const nativeRequestSchema = z.strictObject({
 export type NativeRequest = z.infer<typeof nativeRequestSchema>;
 export type NativeRead = { sessionId: string; revision: number; envelope: NativeV2Envelope };
 export type NativeReply = {
+  captureContext?: CaptureContext;
+  captureReceipt?: CaptureReceipt;
   taskDetail?: { taskId: string; content: TaskContent };
   requestId: string | null;
   ok: boolean;
@@ -215,7 +223,8 @@ export type NativeReply = {
  * Retains every accepted request identity until disposal: retries cannot toggle twice.
  * The finite session capacity fails closed rather than evicting replay protection.
  */
-export function createNativeV2Dispatcher(sessionId: string) {
+export function createNativeV2Dispatcher(sessionId: string, confirmCapture = (key: string, value: string) =>
+  isNativeApp() ? confirmCaptureMirror(key, value) : Promise.resolve(true)) {
   id.parse(sessionId);
   let revision = 0;
   let disposed = false;
@@ -244,6 +253,42 @@ export function createNativeV2Dispatcher(sessionId: string) {
     });
     if (disposed) return fail("closed-session");
     if (command.sessionId !== sessionId) return fail("stale-session");
+    if (command.action.type === "captureContext" || command.action.type === "saveLocalCapture" || command.action.type === "correctActualTime") {
+      // The capture UUID is durable. It is independent of a transient bridge request,
+      // selected week and revision, which may all change before the inbox is drained.
+      const state = useSpread.getState();
+      if (!state.ready || !state.activeId) return fail("not-ready");
+      if (command.expectedProfileId !== state.activeId) return fail("stale-profile");
+      if (command.action.type === "captureContext") {
+        const result = state.captureContext();
+        if (!result) return fail("capture-unavailable");
+        if (!await confirmCapture(result.saved.key, result.saved.value)) return fail("capture-mirror-unavailable");
+        if (disposed || useSpread.getState().activeId !== state.activeId ||
+            useSpread.getState().data.capture?.generation !== result.context.generation) return fail("stale-capture");
+        return { requestId: command.requestId, ok: true, state: read(), captureContext: result.context };
+      }
+      if (command.action.type === "correctActualTime") {
+        const { correction } = command.action;
+        const result = state.correctActualTime(correction);
+        if ("error" in result) return fail(result.error);
+        if (!await confirmCapture(result.saved.key, result.saved.value)) return fail("capture-mirror-unavailable");
+        const latest = useSpread.getState();
+        if (disposed || latest.activeId !== state.activeId || latest.data.capture?.generation !== correction.generation) return fail("stale-capture");
+        return { requestId: command.requestId, ok: true, state: read() };
+      }
+      const capture = command.action.capture;
+      const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(capture)));
+      if (disposed) return fail("closed-session");
+      if (capture.profileId !== command.expectedProfileId) return fail("stale-profile");
+      const digest = [...new Uint8Array(bytes)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+      const { result, saved } = useSpread.getState().saveLocalCapture(capture, digest);
+      if (!result.ok) return fail(result.error);
+      if (!saved || !await confirmCapture(saved.key, saved.value)) return fail("capture-mirror-unavailable");
+      const latest = useSpread.getState();
+      if (disposed || latest.activeId !== capture.profileId ||
+          latest.data.capture?.generation !== capture.generation) return fail("stale-capture");
+      return { requestId: command.requestId, ok: true, state: read(), captureReceipt: result.receipt };
+    }
     const digest = await crypto.subtle.digest(
       "SHA-256",
       new TextEncoder().encode(JSON.stringify(command)),

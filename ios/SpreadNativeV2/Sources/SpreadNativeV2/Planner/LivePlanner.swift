@@ -1,6 +1,7 @@
 #if os(iOS)
 import SwiftUI
 import UIKit
+import WidgetKit
 
 public struct NativeProfile: Decodable, Identifiable {
     public let id: String
@@ -98,6 +99,33 @@ struct NativeWeekCopyPreview: Decodable {
     let hours: Double
     let tasks: Int
 }
+struct LiveCaptureContext: Decodable {
+    struct History: Decodable, Identifiable {
+        let roleId: String
+        let day: String
+        let seconds: Int
+        let revision: Int
+        let entryId: String
+        var id: String { entryId + "/" + day }
+
+        enum CodingKeys: String, CodingKey {
+            case entryId = "id"
+            case roleId, day, seconds, revision
+        }
+    }
+    let profileId: String
+    let generation: UUID
+    let week: String
+    let destinations: [SpreadCaptureDestinationSnapshot.Destination]
+    let history: [History]
+}
+
+struct LiveCaptureReceipt: Decodable {
+    let id: UUID
+    let generation: UUID
+    let effectId: String
+}
+
 struct LiveReply: Decodable {
     let planAheadPreview: NativePlanAheadPreview?
     let recurringPreview: NativeRecurringPreview?
@@ -121,6 +149,8 @@ struct LiveReply: Decodable {
     let overdueTasks: [NativeOverdueTask]?
     let bulkPreview: [NativeBulkPreview]?
     let bulkMoved: Int?
+    let captureContext: LiveCaptureContext?
+    let captureReceipt: LiveCaptureReceipt?
 }
 
 /// Read-only observable projection; all mutations are awaited intents to the React store.
@@ -147,6 +177,11 @@ struct HoursShortage: Equatable {
     @Published var busy = false
     @Published var undoId: String?
     @Published var redoId: String?
+    @Published private(set) var captureContext: LiveCaptureContext?
+    @Published private(set) var pendingCaptures: [SpreadPendingCapture] = []
+    @Published private(set) var capturesNeedingDestination: Set<UUID> = []
+    @Published private(set) var captureInboxAvailable = false
+    private var confirmedCaptureIDs: [UUID] = []
     /// Outcome of the last rollover request: "done", "confirm" (next week has content), or "empty".
     @Published var rolloverOutcome: String?
     private let exchange: (String) async throws -> String
@@ -169,7 +204,7 @@ struct HoursShortage: Equatable {
         tail = task
         _ = await task.value
     }
-    private func receive(_ json: String, expectedRequestId: String? = nil) async throws -> LiveReply {
+    private func receive(_ json: String, expectedRequestId: String? = nil, quiet: Bool = false) async throws -> LiveReply {
         let text = try await exchange(json)
         let reply = try JSONDecoder().decode(LiveReply.self, from: Data(text.utf8))
         if let expectedRequestId, reply.requestId != expectedRequestId { throw NSError(domain: "Spread", code: 4, userInfo: [NSLocalizedDescriptionKey: "Unmatched planner acknowledgement."]) }
@@ -177,6 +212,15 @@ struct HoursShortage: Equatable {
             throw NSError(domain: "Spread", code: 1, userInfo: [NSLocalizedDescriptionKey: "Planner is still starting. Try again."])
         }
         if state?.sessionId != value.sessionId || state?.envelope.profileId != value.envelope.profileId || state?.envelope.snapshot.weekKey != value.envelope.snapshot.weekKey { details = [:]; undoId = nil; redoId = nil }
+        if state?.envelope.profileId != value.envelope.profileId {
+            SpreadCaptureDestinationSnapshot.publish(nil)
+            WidgetCenter.shared.reloadTimelines(ofKind: SpreadCaptureDestinationSnapshot.widgetKind)
+            await SpreadQuickTimeActivities.revoke(except: value.envelope.profileId, generation: nil)
+            captureContext = nil
+            pendingCaptures = []
+            capturesNeedingDestination = []
+            confirmedCaptureIDs = []
+        }
         state = value
         profiles = reply.profiles ?? []
         if let detail = reply.taskDetail { details = [detail.taskId: detail.content] }
@@ -188,7 +232,7 @@ struct HoursShortage: Equatable {
         } else if reply.saveError != nil {
             error = "Couldn’t save on this device. Retry saving or open Backup and restore before closing Spread."
             errorOffersRetry = true; errorOffersBackup = true
-        } else if !reply.ok {
+        } else if !reply.ok && !quiet {
             errorOffersRetry = false; errorOffersBackup = false
             switch reply.error {
             case "stale-profile", "stale-week", "stale-revision", "stale-session": error = "Your plan changed. Review the current plan and try again."
@@ -206,6 +250,111 @@ struct HoursShortage: Equatable {
             }
         }
         return reply
+    }
+
+    func reconcileCaptures(showNames: Bool) async {
+        let previous = tail
+        let profile = state?.envelope.profileId
+        let task = Task { @MainActor in
+            _ = await previous?.value
+            guard let profile, let current = self.state, current.envelope.profileId == profile else { return false }
+            do {
+                let inbox = try SpreadCaptureDestinationSnapshot.inbox()
+                let sessions = SpreadQuickTimeSessionStore(inbox: inbox)
+                if let pending = try sessions.read(profile)?.pending { _ = try? inbox.capture(pending) }
+                let queued = try inbox.requests(for: profile)
+                self.captureInboxAvailable = true
+                var needsDestination: Set<UUID> = []
+                var acknowledged = false
+                for pending in queued {
+                    let reply = try await self.captureExchange(["type": "saveLocalCapture", "capture": pending.wireValue], in: current)
+                    guard self.state?.envelope.profileId == profile else { return false }
+                    if reply.ok, let receipt = reply.captureReceipt, receipt.id == pending.id,
+                       receipt.generation == pending.generation, !receipt.effectId.isEmpty {
+                        try sessions.acknowledge(pending)
+                        try inbox.remove(pending)
+                        self.confirmedCaptureIDs.append(pending.id)
+                        acknowledged = true
+                    }
+                    if reply.error == "no-role" { needsDestination.insert(pending.id) }
+                }
+                self.pendingCaptures = try inbox.requests(for: profile)
+                self.capturesNeedingDestination = needsDestination
+                self.confirmedCaptureIDs = Array(self.confirmedCaptureIDs.suffix(64))
+                let reply = try await self.captureExchange(["type": "captureContext"], in: current)
+                guard self.state?.envelope.profileId == profile else { return false }
+                let context = reply.captureContext
+                self.captureContext = context
+                let publishedChange = SpreadCaptureDestinationSnapshot.publish(context.map {
+                    SpreadCaptureDestinationSnapshot(profileId: $0.profileId, generation: $0.generation,
+                        destinations: $0.destinations, week: $0.week, showNamesOnWidgets: showNames)
+                })
+                if publishedChange || acknowledged { WidgetCenter.shared.reloadTimelines(ofKind: SpreadCaptureDestinationSnapshot.widgetKind) }
+                await SpreadQuickTimeActivities.revoke(except: context?.profileId, generation: context?.generation)
+                if let published = SpreadCaptureDestinationSnapshot.read() {
+                    await SpreadQuickTimeActivities.update(try sessions.read(profile), context: published)
+                }
+                return reply.ok
+            } catch {
+                self.captureInboxAvailable = false
+                self.captureContext = nil
+                SpreadCaptureDestinationSnapshot.publish(nil)
+                return false
+            }
+        }
+        tail = task
+        _ = await task.value
+    }
+
+    func hasConfirmedCapture(_ id: UUID) -> Bool { confirmedCaptureIDs.contains(id) }
+
+    func discardCapture(_ pending: SpreadPendingCapture) -> Bool {
+        guard pending.profileID == state?.envelope.profileId else { return false }
+        do {
+            let inbox = try SpreadCaptureDestinationSnapshot.inbox()
+            try SpreadQuickTimeSessionStore(inbox: inbox).acknowledge(pending)
+            try inbox.remove(pending)
+            pendingCaptures.removeAll { $0.id == pending.id }
+            WidgetCenter.shared.reloadTimelines(ofKind: SpreadCaptureDestinationSnapshot.widgetKind)
+            return true
+        } catch { return false }
+    }
+
+    func reassignCapture(_ pending: SpreadPendingCapture, to destination: String, showNames: Bool) async -> Bool {
+        guard capturesNeedingDestination.contains(pending.id), pending.profileID == state?.envelope.profileId,
+              pending.generation == captureContext?.generation else { return false }
+        do {
+            let inbox = try SpreadCaptureDestinationSnapshot.inbox()
+            try SpreadQuickTimeSessionStore(inbox: inbox).acknowledge(pending)
+            try inbox.reassign(pending, to: destination)
+            await reconcileCaptures(showNames: showNames)
+            return true
+        } catch { return false }
+    }
+
+    func correctActualTime(_ row: LiveCaptureContext.History, from: Int, to: Int, revision: Int, context: LiveCaptureContext) async -> Bool {
+        let previous = tail
+        let task = Task { @MainActor in
+            _ = await previous?.value
+            guard let current = self.state, current.envelope.profileId == context.profileId,
+                  self.captureContext?.generation == context.generation else { return false }
+            let action: [String: Any] = ["type": "correctActualTime", "correction": [
+                "id": row.entryId, "day": row.day, "generation": context.generation.uuidString,
+                "revision": revision, "fromSeconds": from, "toSeconds": to,
+            ]]
+            return (try? await self.captureExchange(action, in: current).ok) == true
+        }
+        tail = task
+        return await task.value
+    }
+
+    private func captureExchange(_ action: [String: Any], in current: LiveState) async throws -> LiveReply {
+        let requestId = UUID().uuidString
+        let request: [String: Any] = ["protocolVersion": 1, "sessionId": current.sessionId,
+            "requestId": requestId, "expectedProfileId": current.envelope.profileId,
+            "expectedWeek": current.envelope.snapshot.weekKey, "expectedRevision": current.revision, "action": action]
+        let bytes = try JSONSerialization.data(withJSONObject: request)
+        return try await receive(String(decoding: bytes, as: UTF8.self), expectedRequestId: requestId, quiet: true)
     }
     /// Read-only export of the open week. Changes nothing; returns nil (and says so) when the plan has moved on.
     func exportWeek(_ format: String) async -> NativeExport? {

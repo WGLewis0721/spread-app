@@ -2,11 +2,16 @@ import UIKit
 import Capacitor
 import SpreadNativeV2
 class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+    #if DEBUG
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        SpreadCaptureProbeLauncher.startIfRequested()
+        SpreadCalendarProbeLauncher.startIfRequested()
+    }
+    #endif
     var window: UIWindow?
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
         guard let windowScene = scene as? UIWindowScene else { return }
-
         #if DEBUG && targetEnvironment(simulator)
         // Seed a pending notification tap before the native planner starts loading.
         if ProcessInfo.processInfo.environment["SPREAD_RITUAL_AUDIT_FIXTURE"] != nil,
@@ -15,6 +20,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             Self.requestDailyRitual(ritual)
         }
         #endif
+
 
         window = UIWindow(windowScene: windowScene)
         // The obsolete debug fixture preview was removed; both Debug and Release launch the real native host.

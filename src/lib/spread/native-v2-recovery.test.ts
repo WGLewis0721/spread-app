@@ -304,3 +304,26 @@ test("completing and uncompleting a task never changes planned hours or the task
     router.dispose();
   }
 });
+test("saved planner edits reopen through a new bridge and reject the previous session", async () => {
+  const first = setup();
+  const oldRequest = first.request({ type: "addTask", roleId: first.roleId, text: "Stale edit" });
+  try {
+    const saved = await first.router.dispatch(
+      first.request({ type: "addTask", roleId: first.roleId, text: "Saved offline" }),
+    );
+    assert.equal(saved.ok, true);
+  } finally {
+    first.router.dispose();
+  }
+
+  useSpread.setState({ data: first.saved() });
+  const relaunched = createNativeV2Dispatcher("relaunched");
+  try {
+    assert.equal((await relaunched.dispatch(oldRequest)).error, "stale-session");
+    const tasks = relaunched.read()!.envelope.snapshot.tasks;
+    assert.equal(tasks.filter((task) => task.text === "Saved offline").length, 1);
+    assert.equal(tasks.some((task) => task.text === "Stale edit"), false);
+  } finally {
+    relaunched.dispose();
+  }
+});

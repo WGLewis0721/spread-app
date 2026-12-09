@@ -216,7 +216,7 @@ test("every widget follows the system's light or dark appearance", () => {
 test("the type-check job compiles the same widget files as the widget target", () => {
   const workflow = get(".github/workflows/native-typecheck.yml");
   const widgetStep = workflow.slice(workflow.indexOf("swiftc -typecheck -parse-as-library"),
-    workflow.indexOf("Type-check the native Swift package"));
+    workflow.indexOf("Type-check the Calendar Share extension"));
   const listed = [...widgetStep.matchAll(/ios\/[^\s]+\.swift/g)].map(([path]) => path.split("/").pop()).sort();
   const compiled = widgetSourceNames().map((path) => path.split("/").pop()).sort();
   assert.deepEqual(listed, compiled);

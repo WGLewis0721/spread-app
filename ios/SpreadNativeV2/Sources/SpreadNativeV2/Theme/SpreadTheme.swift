@@ -300,8 +300,9 @@ public enum SpreadTactile {
         .asymmetric(insertion: .offset(y: detailDistance).combined(with: .opacity), removal: .opacity)
     }
     /// Wallet-style details: sharpen in place under the focused card, with no travel.
-    public static var walletDetailReveal: AnyTransition {
-        AnyTransition.opacity.combined(with: AnyTransition.modifier(
+    public static func walletDetailReveal(reduceMotion: Bool, reduceTransparency: Bool) -> AnyTransition {
+        guard !reduceMotion && !reduceTransparency else { return .identity }
+        return AnyTransition.opacity.combined(with: AnyTransition.modifier(
             active: SpreadBlurEffect(radius: 8), identity: SpreadBlurEffect(radius: 0)))
     }
 
