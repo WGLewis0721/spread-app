@@ -1,0 +1,14 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Spread//V2 synthetic review fixture//EN
+BEGIN:VEVENT
+UID:spread-v2-review@example.test
+DTSTAMP:20261208T150000Z
+DTSTART;TZID=America/Chicago:20261208T130000
+DTEND;TZID=America/Chicago:20261208T135000
+SUMMARY:Design review
+LOCATION:North conference room
+DESCRIPTION:Bring the first draft.\nUse the duplicate to test replay.
+URL:https://example.test/meeting
+END:VEVENT
+END:VCALENDAR

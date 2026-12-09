@@ -17,7 +17,7 @@ on:
       journeys:
         description: Simulator test selection
         type: choice
-        options: [regression, visual-audit, durability, first-week]
+        options: [regression, visual-audit, v2-capture-audit, durability, first-week]
         default: regression
       appearance:
         description: Simulator appearance
@@ -75,7 +75,7 @@ jobs:
           devices = json.load(sys.stdin)["devices"]
           phones = [(runtime, d) for runtime, items in devices.items() if ".iOS-" in runtime
                     for d in items if d["name"].startswith("iPhone") and d.get("isAvailable", True)]
-          if os.environ["JOURNEYS"] == "visual-audit":
+          if os.environ["JOURNEYS"] in {"visual-audit", "v2-capture-audit"}:
               phones = [pair for pair in phones if pair[1]["name"] == "iPhone 17 Pro Max"]
               if not phones:
                   sys.exit("The visual-audit iPhone 17 Pro Max is unavailable.")
@@ -100,15 +100,25 @@ jobs:
           python3 scripts/app-store-preflight.py --bundle dist-ios
 
       - name: Build the app and widget for the iOS Simulator (unsigned)
+        env:
+          JOURNEYS: ${{ inputs.journeys || 'regression' }}
+          UDID: ${{ steps.simulator.outputs.udid }}
         run: |
           set -o pipefail
+          destination='generic/platform=iOS Simulator'
+          architecture=()
+          if [[ "$JOURNEYS" == v2-capture-audit ]]; then
+            destination="platform=iOS Simulator,id=$UDID"
+            architecture=(ONLY_ACTIVE_ARCH=YES)
+          fi
           xcodebuild \
             -project ios/App/App.xcodeproj \
             -scheme App \
             -configuration Debug \
             -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' \
+            -destination "$destination" \
             -derivedDataPath "$DERIVED" \
+            "${architecture[@]}" \
             CODE_SIGNING_ALLOWED=NO \
             build | tee artifacts-build.log | grep -E "error:|warning: unable|BUILD (SUCCEEDED|FAILED)|\*\* " || true
           grep -q "BUILD SUCCEEDED" artifacts-build.log
@@ -117,20 +127,21 @@ jobs:
         run: |
           set -eu
           WIDGET="$APP/PlugIns/SpreadWidget.appex"
+          SHARE="$APP/PlugIns/SpreadCalendarShare.appex"
           test -d "$APP" || { echo "Missing $APP" >&2; exit 1; }
           test -d "$WIDGET" || { echo "The widget extension is not embedded" >&2; exit 1; }
-          for manifest in "$APP/PrivacyInfo.xcprivacy" "$WIDGET/PrivacyInfo.xcprivacy"; do
+          for manifest in "$APP/PrivacyInfo.xcprivacy" "$WIDGET/PrivacyInfo.xcprivacy" "$SHARE/PrivacyInfo.xcprivacy"; do
             test -f "$manifest" || { echo "Missing $manifest" >&2; exit 1; }
             plutil -lint "$manifest"
             echo "--- $manifest"
             plutil -p "$manifest"
           done
-          python3 - "$APP" "$WIDGET" <<'PY'
+          python3 - "$APP" "$WIDGET" "$SHARE" <<'PY'
           import plistlib, sys
           def load(path):
               with open(path, "rb") as stream:
                   return plistlib.load(stream)
-          app, widget = sys.argv[1], sys.argv[2]
+          app, widget, share = sys.argv[1:]
           def reasons(bundle):
               return {entry["NSPrivacyAccessedAPIType"]: set(entry["NSPrivacyAccessedAPITypeReasons"])
                       for entry in load(bundle + "/PrivacyInfo.xcprivacy")["NSPrivacyAccessedAPITypes"]}
@@ -138,10 +149,14 @@ jobs:
           assert {"CA92.1", "1C8F.1"} <= app_reasons["NSPrivacyAccessedAPICategoryUserDefaults"], app_reasons
           assert "35F9.1" in app_reasons["NSPrivacyAccessedAPICategorySystemBootTime"], app_reasons
           assert "1C8F.1" in widget_reasons["NSPrivacyAccessedAPICategoryUserDefaults"], widget_reasons
-          for bundle in (app, widget):
+          assert "35F9.1" in widget_reasons["NSPrivacyAccessedAPICategorySystemBootTime"], widget_reasons
+          assert "1C8F.1" in reasons(share)["NSPrivacyAccessedAPICategoryUserDefaults"]
+          share_extension = load(share + "/Info.plist")["NSExtension"]
+          assert share_extension["NSExtensionPointIdentifier"] == "com.apple.share-services"
+          for bundle in (app, widget, share):
               family = load(bundle + "/Info.plist").get("UIDeviceFamily")
               assert family == [1, 2], f"{bundle}: UIDeviceFamily {family}, expected [1, 2]"
-          print("Privacy manifests embedded in the app and the widget; both declare iPhone and iPad.")
+          print("Privacy manifests embedded in the app and extensions. All three declare iPhone and iPad.")
           PY
 
       - name: Boot a simulator, install and launch
@@ -169,10 +184,27 @@ jobs:
           xcrun simctl spawn "$UDID" launchctl list | grep -F "UIKitApplication:com.graymatter.spread" \
             || { echo "Spread is not running 25 seconds after launch" >&2; exit 1; }
 
+      - name: Verify a synthetic calendar provider in the installed app
+        if: ${{ inputs.journeys == 'v2-capture-audit' && steps.launch.outcome == 'success' }}
+        env:
+          UDID: ${{ steps.simulator.outputs.udid }}
+        run: |
+          set -eu
+          xcrun simctl launch --terminate-running-process "$UDID" com.graymatter.spread -SpreadV2CheckCalendarProvider
+          for attempt in {1..10}; do
+            xcrun simctl spawn "$UDID" log show --last 2m --style compact \
+              --predicate 'subsystem == "com.graymatter.spread.V2CaptureProbe" AND category == "calendar"' \
+              > artifacts/screens/v2-calendar-provider.log
+            if grep -F 'Synthetic calendar file parsed' artifacts/screens/v2-calendar-provider.log; then exit 0; fi
+            sleep 2
+          done
+          cat artifacts/screens/v2-calendar-provider.log
+          exit 1
+
       - name: Simulator journeys for Life
         id: journeys
-        if: ${{ steps.launch.outcome == 'success' }}
-        continue-on-error: ${{ inputs.journeys == 'regression' || !inputs.journeys }}
+        if: ${{ !cancelled() && steps.launch.outcome == 'success' }}
+        continue-on-error: ${{ inputs.journeys == 'regression' || inputs.journeys == '' }}
         env:
           JOURNEYS: ${{ inputs.journeys || 'regression' }}
         run: |
@@ -188,6 +220,8 @@ jobs:
             tests=(testFreshLifeGuideCanBeSkippedAndReopenedFromMore
                    testFirstWeekGuideBuildsARealPlan testFirstWeekFailedSaveLeavesDraftAndStepAvailable
                    testFirstWeekResumesAtHoursAfterAnAreaWasSaved)
+          elif [[ "$JOURNEYS" == v2-capture-audit ]]; then
+            tests=(testV2QuickTimeCaptureAndPause testV2BaselineLifeNotesAndFocus testV2SyntheticLiveActivityRoute)
           else
             tests=(testLifeDeleteThroughDetailsRestoresExactAreaWithUndo
                    testLifeWeekToggleAndCalendarNavigatorAreReachable
@@ -236,6 +270,13 @@ jobs:
               if missing:
                   raise SystemExit("Missing required visual evidence: " + ", ".join(missing))
           PY
+
+      - name: Collect synthetic capture route diagnostics
+        if: ${{ always() && inputs.journeys == 'v2-capture-audit' && steps.launch.outcome == 'success' }}
+        run: |
+          xcrun simctl spawn '${{ steps.simulator.outputs.udid }}' log show --last 20m \
+            --predicate 'subsystem == "com.graymatter.spread.V2CaptureProbe"' --style compact \
+            > artifacts/screens/v2-capture-probe.log
 
       - name: Keep the logs and simulator screenshots
         if: ${{ always() }}

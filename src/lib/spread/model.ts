@@ -1,3 +1,6 @@
+import { captureLedgerSchema, TASK_ESTIMATE_CHOICES, type CaptureLedger } from "./local-capture.ts";
+export { TASK_ESTIMATE_CHOICES } from "./local-capture.ts";
+
 export type OutlineItem = { id: string; text: string; level: number };
 export type ContentBlock =
   | { id: string; type: "notes"; text: string; richText?: { version: 1; rtf: string } }
@@ -68,8 +71,8 @@ export type WeekData = {
   recurrenceSource?: RecurrenceSource;
   recurrenceIssue?: string;
 };
-export const TASK_ESTIMATE_CHOICES = [15, 30, 45, 60, 90, 120, 180, 240, 480] as const;
 export type SpreadData = {
+  capture?: CaptureLedger;
   hats: Hat[];
   weeks: Record<string, WeekData>;
   currentWeek: string;
@@ -483,6 +486,7 @@ export function normalizeData(raw: unknown): SpreadData {
     : [];
   const result = ensureWeek({
     hats, weeks: repairDuplicateIds(weeks), currentWeek,
+    ...(value.capture === undefined ? {} : { capture: captureLedgerSchema.parse(value.capture) }),
     ...(recurringPlans.length ? { recurringPlans } : {}),
   });
   const deletedTasks = Array.isArray(value.deletedTasks)

@@ -7,12 +7,13 @@ enum LifeDestination: String, CaseIterable, Identifiable {
     var icon: String { self == .life ? "icon-spread-list" : self == .hours ? "icon-rollover" : "icon-week" }
 }
 private enum LifeLocalSheet: Identifiable {
-    case manage(String), reserve(String), priority(String), help
+    case manage(String), reserve(String), priority(String), actualTime(String), help
     var id: String {
         switch self {
         case .manage(let id): return "manage-" + id
         case .reserve(let id): return "reserve-" + id
         case .priority(let id): return "priority-" + id
+        case .actualTime(let id): return "actual-time-" + id
         case .help: return "help"
         }
     }
@@ -854,6 +855,20 @@ struct LifeRoot: View {
             .foregroundStyle(LifePalette.ink)
             .buttonStyle(.spreadPress)
             .accessibilityIdentifier("life-focus-timer")
+            if let context = planner.captureContext, context.week == snapshot.weekKey,
+               let area = context.destinations.first(where: { $0.id == role.id }) {
+                Button {
+                    localSheet = .actualTime(role.id)
+                } label: {
+                    let balance = area.budgetSeconds - area.actualSeconds
+                    Label("\(SpreadQuickTime.duration(balance)) \(balance < 0 ? "over budget" : "left to spend")", systemImage: "clock.badge.checkmark")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: Spread.minimumTarget, alignment: .leading)
+                }
+                .foregroundStyle(LifePalette.ink)
+                .buttonStyle(.spreadPress)
+                .accessibilityIdentifier("life-actual-time")
+            }
             Button {
                 openBudget(for: role.id)
             } label: {
@@ -1224,6 +1239,7 @@ struct LifeRoot: View {
         case .manage(let id): LifeManageSheet(planner: planner, roleId: id)
         case .reserve(let id): LifeReserveSheet(planner: planner, roleId: id)
         case .priority(let id): LifePrioritySheet(planner: planner, roleId: id)
+        case .actualTime(let id): SpreadQuickTimeSheet(planner: planner, area: id)
         case .help: LifeGestureHelp()
         }
     }
