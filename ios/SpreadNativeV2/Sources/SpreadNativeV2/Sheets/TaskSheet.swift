@@ -20,6 +20,7 @@ struct TaskSheet: View {
     let roleId: String
     let taskId: String
     var lifeMode = true
+    var guideDone: (() -> Void)? = nil
     @AppStorage("native.life.touchFeedback") private var lifeTouchFeedback = true
 
     @Environment(\.dismiss) private var dismiss
@@ -115,6 +116,8 @@ struct TaskSheet: View {
                                 .padding(.top, Spread.space2)
                             }
                         }
+                        .allowsHitTesting(guideDone == nil)
+                        .disabled(guideDone != nil)
                         .padding(Spread.space5)
                     }
                     // The rich-content Add control can sit below the keyboard.
@@ -132,13 +135,15 @@ struct TaskSheet: View {
                                            description: Text("It may have been deleted or moved. Tap Done to return to the plan."))
                 }
             }
+            .firstWeekInstruction(guideDone == nil ? nil : "Here are your task details. Tap Done to finish.")
             .navigationTitle("Task")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 // An editor that saves as it goes dismisses with a trailing Done, like every other sheet.
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { finishEditing() } label: { Text("Done").tapTarget() }
+                    Button { if let guideDone { guideDone() } else { finishEditing() } } label: { Text("Done").tapTarget() }
                         .accessibilityIdentifier("task-sheet-done")
+                        .firstWeekSpotlight(guideDone == nil ? nil : true, radius: 22)
                 }
             }
         }

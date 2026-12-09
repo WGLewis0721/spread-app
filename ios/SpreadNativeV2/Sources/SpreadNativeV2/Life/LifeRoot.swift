@@ -71,6 +71,18 @@ struct LifeRoot: View {
     @State private var checkedFirstWeekOffer = false
     @State private var firstWeekScope: FirstWeekScope?
     @State private var firstWeekStep: LifeFirstWeekStep?
+    private enum CardStage: Equatable {
+        case card, placeDays, tasks, name, saved(String), detail(String)
+
+        var tasksVisible: Bool {
+            switch self {
+            case .tasks, .name, .saved, .detail: return true
+            case .card, .placeDays: return false
+            }
+        }
+    }
+    @State private var cardStage = CardStage.card
+    @State private var nameInstruction = ""
     @State private var firstWeekEditor: LifeFirstWeekStep?
     @State private var firstWeekStartingAreas: Set<String> = []
     @AppStorage(LifeFirstWeekStep.remindersSkippedKey) private var firstWeekRemindersSkipped = false
@@ -399,41 +411,7 @@ struct LifeRoot: View {
                     .zIndex(2)
             }
             if let id = focusedRole, let role = snapshot.roles.first(where: { $0.id == id }) {
-                let roleTint = Color(hex: role.color)
-                HStack(spacing: Spread.space3) {
-                    Button {
-                        localSheet = .manage(id)
-                    } label: {
-                        Label { Text("Details") } icon: { SpreadIcon(name: "lucide-sliders-horizontal", size: 18) }
-                            .frame(maxWidth: .infinity, minHeight: Spread.minimumTarget)
-                    }
-                    .buttonStyle(.spreadPress)
-                    .foregroundStyle(LifePalette.ink)
-                    .background(LifePalette.surface, in: Capsule())
-                    .overlay(Capsule().strokeBorder(LifePalette.line, lineWidth: 1))
-                    .accessibilityHint("Edit the name, intention, weekly hours, symbol and color, or delete this Life area")
-                    .accessibilityIdentifier("life-details-button")
-                    Button {
-                        withAnimation(reduceMotion ? nil : SpreadTactile.snap) {
-                            tasksOpen.toggle()
-                        }
-                    } label: {
-                        Label {
-                            Text("Tasks")
-                        } icon: {
-                            SpreadIcon(name: tasksOpen ? "lucide-chevron-up" : "lucide-list-todo", size: 18)
-                        }
-                            .frame(maxWidth: .infinity, minHeight: Spread.minimumTarget)
-                    }
-                    .buttonStyle(.spreadPress)
-                    .foregroundStyle(LifePalette.ink)
-                    .background(tasksOpen ? LifePalette.fill : LifePalette.surface, in: Capsule())
-                    .overlay(Capsule().strokeBorder(tasksOpen ? roleTint.opacity(0.72) : LifePalette.line, lineWidth: 1))
-                    .accessibilityValue(tasksOpen ? "Open" : "Closed")
-                    .accessibilityHint("Show or hide this area's tasks")
-                    .accessibilityIdentifier("life-tasks-button")
-                }
-                .padding(.horizontal, Spread.space1)
+                cardButtons(role)
                 details(role, snapshot: snapshot)
                     .id(id)
                     // Keep old and new fields visually connected as focus changes.
@@ -539,19 +517,56 @@ struct LifeRoot: View {
             if let snapshot = planner.snapshot {
                 firstWeekBudgetEditor(snapshot, roleID: id)
             }
-        case .days(let id):
-            LifeReserveSheet(planner: planner, roleId: id, onClose: closeFirstWeekEditor)
-        case .task(let id):
-            SpreadSheetStack(canvas: LifePalette.canvas) {
-                LifeQuickAdd(planner: planner, roleId: id, onOpenTask: { _, _ in closeFirstWeekEditor() },
-                             onCancel: closeFirstWeekEditor)
-                    .navigationTitle("Add a task").navigationBarTitleDisplayMode(.inline)
+        case .days(let id), .task(let id):
+            if let snapshot = planner.snapshot, let role = snapshot.roles.first(where: { $0.id == id }) {
+                switch cardStage {
+                case .placeDays:
+                    LifeReserveSheet(planner: planner, roleId: id, onClose: closeFirstWeekEditor)
+                case .detail(let taskID):
+                    TaskSheet(planner: planner, roleId: id, taskId: taskID, guideDone: closeFirstWeekEditor)
+                default:
+                    firstWeekCard(role, snapshot: snapshot)
+                }
             }
         case .complete, nil:
             LifeFirstWeekStory(chapter: firstWeekChapter, onAction: performFirstWeekAction,
                                onExit: firstWeekReplay > 0 ? dismissFirstWeek : nil,
                                onSkipReminders: { firstWeekRemindersSkipped = true })
         }
+    }
+
+    private func firstWeekCard(_ role: Responsibility, snapshot: PlannerSnapshot) -> some View {
+        let instruction: String
+        switch cardStage {
+        case .card: instruction = firstWeekEditor == .days(role.id) ? "Tap Plan days on your card." : "Tap Tasks on your card."
+        case .tasks: instruction = "Tap Add a task."
+        case .name: instruction = nameInstruction
+        case .saved: instruction = "Tap your task to see its details."
+        case .detail, .placeDays: instruction = ""
+        }
+        return GeometryReader { viewport in
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(spacing: Spread.space3) {
+                        LifeWalletStack(planner: planner, snapshot: snapshot, roles: [role],
+                                        selectedRole: .constant(role.id), viewportHeight: viewport.size.height,
+                                        viewportWidth: viewport.size.width)
+                            .allowsHitTesting(false)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(role.name)
+                        cardButtons(role, coaching: true)
+                        details(role, snapshot: snapshot, coaching: true)
+                    }
+                    .frame(maxWidth: 700).padding(Spread.space4).frame(maxWidth: .infinity)
+                }
+                .firstWeekInstruction(instruction, onBack: closeFirstWeekEditor, backDisabled: planner.busy)
+                .onChange(of: cardStage) { _, next in
+                    if next.tasksVisible { proxy.scrollTo("guided-task-notebook", anchor: .center) }
+                }
+            }
+        }
+        .background(LifePalette.canvas.ignoresSafeArea())
+        .foregroundStyle(LifePalette.ink)
     }
 
     private func closeFirstWeekEditor() {
@@ -573,6 +588,8 @@ struct LifeRoot: View {
             prepareBudget(for: id)
             firstWeekEditor = firstWeekStep
         case .area, .days, .task:
+            cardStage = .card
+            nameInstruction = "Type one thing to do, like “Water the plant.”"
             firstWeekEditor = firstWeekStep
         case .complete:
             finishFirstWeek()
@@ -916,23 +933,70 @@ struct LifeRoot: View {
         }
     }
 
+    private func cardButtons(_ role: Responsibility, coaching: Bool = false) -> some View {
+        let isOpen = coaching ? cardStage.tasksVisible : tasksOpen
+        let roleTint = Color(hex: role.color)
+        return HStack(spacing: Spread.space3) {
+            Button {
+                localSheet = .manage(role.id)
+            } label: {
+                Label { Text("Details") } icon: { SpreadIcon(name: "lucide-sliders-horizontal", size: 18) }
+                    .frame(maxWidth: .infinity, minHeight: Spread.minimumTarget)
+            }
+            .buttonStyle(.spreadPress)
+            .foregroundStyle(LifePalette.ink)
+            .background(LifePalette.surface, in: Capsule())
+            .overlay(Capsule().strokeBorder(LifePalette.line, lineWidth: 1))
+            .accessibilityHint("Edit the name, intention, weekly hours, symbol and color, or delete this Life area")
+            .accessibilityIdentifier("life-details-button")
+            .disabled(coaching)
+            Button {
+                withAnimation(reduceMotion ? nil : SpreadTactile.snap) {
+                    if coaching { cardStage = .tasks } else { tasksOpen.toggle() }
+                }
+            } label: {
+                Label {
+                    Text("Tasks")
+                } icon: {
+                    SpreadIcon(name: isOpen ? "lucide-chevron-up" : "lucide-list-todo", size: 18)
+                }
+                    .frame(maxWidth: .infinity, minHeight: Spread.minimumTarget)
+            }
+            .buttonStyle(.spreadPress)
+            .foregroundStyle(LifePalette.ink)
+            .background(isOpen ? LifePalette.fill : LifePalette.surface, in: Capsule())
+            .overlay(Capsule().strokeBorder(isOpen ? roleTint.opacity(0.72) : LifePalette.line, lineWidth: 1))
+            .accessibilityValue(isOpen ? "Open" : "Closed")
+            .accessibilityHint("Show or hide this area's tasks")
+            .accessibilityIdentifier("life-tasks-button")
+            .disabled(coaching && !(firstWeekEditor == .task(role.id) && cardStage == .card))
+            .firstWeekSpotlight(coaching ? firstWeekEditor == .task(role.id) && cardStage == .card : nil, radius: 24)
+        }
+        .padding(.horizontal, Spread.space1)
+    }
+
     /// One obvious planning action, with extra details shown only when needed.
-    private func details(_ role: Responsibility, snapshot: PlannerSnapshot) -> some View {
+    private func details(_ role: Responsibility, snapshot: PlannerSnapshot, coaching: Bool = false) -> some View {
         let roleTint = Color(hex: role.color)
         let weekdayHours = LifeCardWeekDistribution.hours(for: role.id, snapshot: snapshot)
         let placed = LifeCardWeekDistribution.assigned(weekdayHours)
         let remaining = snapshot.remainingHours(for: role.id)
         return VStack(alignment: .leading, spacing: Spread.space3) {
-            if tasksOpen {
+            if coaching ? cardStage.tasksVisible : tasksOpen {
                 VStack(alignment: .leading, spacing: 0) {
-                    LifeTaskRows(planner: planner, snapshot: snapshot,
-                                 tasks: snapshot.tasks(for: role.id), onOpenTask: onOpenTask)
-                    LifeQuickAdd(planner: planner, roleId: role.id, onOpenTask: onOpenTask)
-                        .padding(.horizontal, Spread.space3).padding(.vertical, 6)
+                    if coaching {
+                        guidedNotebook(role, snapshot: snapshot)
+                    } else {
+                        LifeTaskRows(planner: planner, snapshot: snapshot,
+                                     tasks: snapshot.tasks(for: role.id), onOpenTask: onOpenTask)
+                        LifeQuickAdd(planner: planner, roleId: role.id, onOpenTask: onOpenTask)
+                            .padding(.horizontal, Spread.space3).padding(.vertical, 6)
+                    }
                 }
                 .background(LifePalette.fill, in: RoundedRectangle(cornerRadius: Spread.radiusInset))
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("life-task-notebook")
+                .id("guided-task-notebook")
             }
             HStack(spacing: Spread.space3) {
                 VStack(alignment: .leading, spacing: Spread.space1) {
@@ -942,7 +1006,9 @@ struct LifeRoot: View {
                         .font(.subheadline).foregroundStyle(LifePalette.secondary)
                 }
                 Spacer(minLength: 0)
-                Button("Plan days") { localSheet = .reserve(role.id) }
+                Button("Plan days") {
+                    if coaching { cardStage = .placeDays } else { localSheet = .reserve(role.id) }
+                }
                     .font(.subheadline.weight(.semibold))
                     .frame(minHeight: Spread.minimumTarget)
                     .padding(.horizontal, 14)
@@ -952,6 +1018,8 @@ struct LifeRoot: View {
                     .overlay(Capsule().strokeBorder(roleTint.opacity(0.82), lineWidth: 1.5))
                     .buttonStyle(.spreadPress)
                     .accessibilityIdentifier("life-place-hours")
+                    .disabled(coaching && firstWeekEditor != .days(role.id))
+                    .firstWeekSpotlight(coaching ? firstWeekEditor == .days(role.id) : nil, radius: 24)
             }
             Button {
                 preferredFocusRoleId = role.id
@@ -964,6 +1032,7 @@ struct LifeRoot: View {
             .foregroundStyle(LifePalette.ink)
             .buttonStyle(.spreadPress)
             .accessibilityIdentifier("life-focus-timer")
+                .disabled(coaching)
             if let context = planner.captureContext, context.week == snapshot.weekKey,
                let area = context.destinations.first(where: { $0.id == role.id }) {
                 Button {
@@ -977,6 +1046,7 @@ struct LifeRoot: View {
                 .foregroundStyle(LifePalette.ink)
                 .buttonStyle(.spreadPress)
                 .accessibilityIdentifier("life-actual-time")
+                .disabled(coaching)
             }
             Button {
                 openBudget(for: role.id)
@@ -988,6 +1058,7 @@ struct LifeRoot: View {
             .foregroundStyle(LifePalette.ink)
             .buttonStyle(.spreadPress)
             .accessibilityIdentifier("life-change-area-hours")
+                .disabled(coaching)
             if placed > 0 {
                 DisclosureGroup("Days on your calendar") {
                     VStack(spacing: 6) {
@@ -1009,6 +1080,7 @@ struct LifeRoot: View {
                 }
                 .tint(LifePalette.ink)
                 .accessibilityIdentifier("life-planned-days")
+                .disabled(coaching)
             }
         }
         .padding(Spread.space4)
@@ -1018,6 +1090,29 @@ struct LifeRoot: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("life-task-details")
     }
+    @ViewBuilder private func guidedNotebook(_ role: Responsibility, snapshot: PlannerSnapshot) -> some View {
+        let savedID: String? = {
+            if case .saved(let id) = cardStage { return id }
+            return nil
+        }()
+        LifeTaskRows(planner: planner, snapshot: snapshot, tasks: snapshot.tasks(for: role.id),
+                     guideTaskID: savedID, onOpenTask: { _, id in cardStage = .detail(id) })
+            .disabled(savedID == nil)
+        if cardStage == .tasks {
+            Button { cardStage = .name } label: {
+                Label("Add a task", systemImage: "plus")
+                    .frame(maxWidth: .infinity, minHeight: Spread.minimumTarget, alignment: .leading)
+            }
+            .buttonStyle(.spreadPress)
+            .firstWeekSpotlight(true)
+            .padding(Spread.space3)
+        } else if cardStage == .name {
+            LifeQuickAdd(planner: planner, roleId: role.id, onOpenTask: { _, id in cardStage = .saved(id) },
+                         onCancel: { cardStage = .tasks }, inlineInstruction: { nameInstruction = $0 })
+                .padding(Spread.space3)
+        }
+    }
+
     private var history: some View {
         HStack {
             Button("Undo") {

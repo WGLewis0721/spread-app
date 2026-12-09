@@ -763,6 +763,12 @@ final class LifeUITests: XCTestCase {
         let next = app.buttons["life-first-week-action"]
         waitUntilHittable(next)
         next.tap()
+        assertGuideInstruction("Tap Plan days on your card.")
+        assertPlannerIsOutsideFirstWeek()
+        capture("audit-first-week-card-plan-days")
+        let planDays = app.buttons["life-place-hours"]
+        revealFirstWeekControl(planDays)
+        planDays.tap()
         let placeHours = app.navigationBars["Place hours"]
         XCTAssertTrue(placeHours.waitForExistence(timeout: 10))
         assertPlannerIsOutsideFirstWeek()
@@ -778,7 +784,12 @@ final class LifeUITests: XCTestCase {
         assertFirstWeekPrompt("Add one thing to do")
         waitUntilHittable(next)
         next.tap()
-        XCTAssertTrue(app.navigationBars["Add a task"].waitForExistence(timeout: 10))
+        assertGuideInstruction("Tap Tasks on your card.")
+        app.buttons["life-tasks-button"].tap()
+        assertGuideInstruction("Tap Add a task.")
+        let addTask = app.buttons["Add a task"]
+        revealFirstWeekControl(addTask)
+        addTask.tap()
         assertPlannerIsOutsideFirstWeek()
         assertGuideInstruction("Type one thing to do, like “Water the plant.”")
         capture("audit-first-week-add-task")
@@ -788,6 +799,15 @@ final class LifeUITests: XCTestCase {
         taskName.typeText("Make dinner")
         assertGuideInstruction("Tap Add task to save it.")
         app.buttons["Add task"].tap()
+        assertGuideInstruction("Tap your task to see its details.")
+        capture("audit-first-week-card-saved-task")
+        let savedTask = app.buttons["first-week-open-saved-task"]
+        revealFirstWeekControl(savedTask)
+        savedTask.tap()
+        assertGuideInstruction("Here are your task details. Tap Done to finish.")
+        XCTAssertEqual(app.textFields["task-editor"].value as? String, "Make dinner")
+        capture("audit-first-week-card-task-details")
+        app.buttons["task-sheet-done"].tap()
         assertFirstWeekPrompt("Get a reminder to check in")
         XCTAssertEqual(next.label, "Enable reminders")
         capture("audit-first-week-reminder-offer")
