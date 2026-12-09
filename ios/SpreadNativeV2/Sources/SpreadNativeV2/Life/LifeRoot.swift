@@ -566,7 +566,7 @@ struct LifeRoot: View {
     }
 
     private var newLifeArea: some View {
-        Button(action: onNewRole) label: {
+        Button(action: onNewRole) {
             HStack(spacing: 10) {
                 SpreadIcon(name: "lucide-circle-plus", size: 22)
                     .font(.title3)
