@@ -44,6 +44,7 @@ struct SpreadLifeCardStepIntent: AppIntent {
         let defaults = UserDefaults(suiteName: SpreadWidgetShared.appGroup)
         if let data = defaults?.data(forKey: SpreadWidgetShared.lifeCardsKey),
            let snapshot = try? JSONDecoder().decode(SpreadLifeCardsWidgetSnapshot.self, from: data),
+           snapshot.isCurrent(at: Date()),
            let step = SpreadLifeCardsNav.Step(rawValue: direction),
            let next = SpreadLifeCardsNav.stepped(
                step, from: from.isEmpty ? defaults?.string(forKey: SpreadWidgetShared.lifeCardSelectedKey) : Optional(from),
@@ -87,9 +88,13 @@ private struct SpreadLifeCardsProvider: TimelineProvider {
     func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {
         let now = Date()
         // Refresh at midnight so a snapshot from a finished week stops pretending to be live.
-        let tomorrow = Calendar.current.date(byAdding: .day, value: 1,
-            to: Calendar.current.startOfDay(for: now)) ?? now.addingTimeInterval(86400)
-        let entries = Self.cycle(snapshot: Self.load(), from: Self.selected(), start: now)
+        let tomorrow = SpreadWidgetDates.nextDay(after: now)
+        let snapshot = Self.load()
+        var entries = Self.cycle(snapshot: snapshot, from: Self.selected(), start: now)
+        if let snapshot, !snapshot.isCurrent(at: tomorrow) {
+            entries.removeAll { $0.date >= tomorrow }
+            entries.append(Entry(date: tomorrow, snapshot: nil, selectedId: nil))
+        }
         let cycleEnd = entries.last.map { $0.date.addingTimeInterval(Self.cycleStep) } ?? tomorrow
         completion(Timeline(entries: entries, policy: .after(min(cycleEnd, tomorrow))))
     }

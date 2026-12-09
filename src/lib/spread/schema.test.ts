@@ -139,14 +139,14 @@ test("Life and recurrence schema upgrade is marker-only and protects against dow
   store.setItem(STORE_KEY, raw);
   store.setItem(SCHEMA_KEY, "3");
   const snapshots: Record<string, string>[] = [];
-  assert.deepEqual(runMigrations(store, { snapshot: (_label, entries) => snapshots.push(entries) }),
+  assert.deepEqual(runMigrations(store, { current: 5, snapshot: (_label, entries) => snapshots.push(entries) }),
     { status: "migrated", from: 3, to: 5 });
   assert.equal(store.getItem(STORE_KEY), raw, "upgrade never rewrites a real profile");
   assert.equal(snapshots[0][STORE_KEY], raw);
   const upgraded = JSON.stringify([...store.map]);
   assert.deepEqual(runMigrations(store, { current: 3 }), { status: "newer", version: 5 });
   assert.equal(JSON.stringify([...store.map]), upgraded, "downgraded binary must not touch native Life records");
-  assert.deepEqual(runMigrations(store), { status: "current", version: 5 });
+  assert.deepEqual(runMigrations(store, { current: 5 }), { status: "current", version: 5 });
 });
 
 test("recurrence schema 4-to-5 keeps all stored user data byte-for-byte intact", () => {
@@ -159,7 +159,16 @@ test("recurrence schema 4-to-5 keeps all stored user data byte-for-byte intact",
   store.setItem(STORE_KEY, JSON.stringify(data));
   store.setItem(SCHEMA_KEY, "4");
   const raw = store.getItem(STORE_KEY);
-  assert.deepEqual(runMigrations(store), { status: "migrated", from: 4, to: 5 });
+  assert.deepEqual(runMigrations(store, { current: 5 }), { status: "migrated", from: 4, to: 5 });
   assert.equal(store.getItem(STORE_KEY), raw);
   assert.deepEqual(runMigrations(store, { current: 4 }), { status: "newer", version: 5 });
+});
+
+test("capture schema 5-to-6 leaves V1 profile bytes untouched and blocks older writers", () => {
+  const store = planner();
+  const raw = store.getItem(STORE_KEY);
+  store.setItem(SCHEMA_KEY, "5");
+  assert.deepEqual(runMigrations(store), { status: "migrated", from: 5, to: 6 });
+  assert.equal(store.getItem(STORE_KEY), raw);
+  assert.deepEqual(runMigrations(store, { current: 5 }), { status: "newer", version: 6 });
 });

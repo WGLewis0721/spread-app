@@ -1,5 +1,6 @@
 import { exportNativeFiles, verifyNativeFiles, type NativeFileEntry } from "./native-life-files.ts";
 import { defaultData, formatWeek, LICENSE_KEY, normalizeData, type SpreadData } from "./model.ts";
+import { captureLedgerSchema, newCaptureGeneration } from "./local-capture.ts";
 import { classifyStored } from "./pristine.ts";
 import { collectEntries, isPlannerKey, type KeyStore } from "./native-mirror.ts";
 import { ACTIVE_PROFILE_KEY, cleanName, parseProfiles, PROFILE_LIMIT, PROFILES_KEY, profileStore, type Profile } from "./profiles.ts";
@@ -32,9 +33,14 @@ export function parseBackup(text: string): SpreadBackup | null {
     return null;
   }
   const payload = envelopeData(raw) ?? raw;
-  if (!isPayload(payload)) return null;
+  if (!isPayload(payload) || !validCapture(payload)) return null;
   const data = normalizeData(payload);
   return { data, summary: summarize(data) };
+}
+
+function validCapture(value: unknown): boolean {
+  if (!value || typeof value !== "object" || !("capture" in value)) return true;
+  return captureLedgerSchema.safeParse(value.capture).success;
 }
 
 export function summarize(data: SpreadData): BackupSummary {
@@ -198,7 +204,8 @@ export async function parseFullBackup(text: string): Promise<FullBackup | null> 
   }
   if (!body || typeof body !== "object") return null;
   const item = body as Record<string, unknown>;
-  if (typeof item.schemaVersion !== "number" || item.schemaVersion > CURRENT_SCHEMA) return null;
+  if (typeof item.schemaVersion !== "number" || !Number.isInteger(item.schemaVersion) ||
+      item.schemaVersion < 1 || item.schemaVersion > CURRENT_SCHEMA) return null;
   if (typeof item.createdAt !== "string" || !Array.isArray(item.roster)) return null;
   if (!isRecordOfStrings(item.stores) || !isRecordOfStrings(item.settings)) return null;
   const roster = parseProfiles(JSON.stringify(item.roster));
@@ -223,9 +230,9 @@ export function summarizeFull(payload: FullBackupPayload): FullBackup["summary"]
     let one: BackupSummary = { spreads: [], weeks: 0, tasks: 0, range: "No weeks" };
     const stored = payload.stores[profile.id];
     const kind = classifyStored(stored ?? null).kind;
-    const readable = kind === "pristine" || kind === "content"; // otherwise listed, but it cannot be restored
-    if (readable && stored) one = summarize(normalizeData(JSON.parse(stored)));
-    return { id: profile.id, readable, name: profile.name, ...one };
+    const canRestore = (kind === "pristine" || kind === "content") && validCapture(JSON.parse(stored));
+    if (canRestore) one = summarize(normalizeData(JSON.parse(stored)));
+    return { id: profile.id, readable: canRestore, name: profile.name, ...one };
   });
   return {
     profiles,
@@ -285,8 +292,9 @@ function restoredName(name: string, taken: Set<string>): string {
  * profile, so it is skipped and reported by name instead.
  */
 function readable(payload: FullBackupPayload, source: Profile): boolean {
-  const kind = classifyStored(payload.stores[source.id] ?? null).kind;
-  return kind === "pristine" || kind === "content";
+  const stored = payload.stores[source.id];
+  const kind = classifyStored(stored ?? null).kind;
+  return (kind === "pristine" || kind === "content") && validCapture(JSON.parse(stored));
 }
 
 /**
@@ -312,7 +320,9 @@ export function planRestoreAsNew(payload: FullBackupPayload, existing: Profile[]
   const profileMap: Record<string, string> = {};
   chosen.forEach((source, index) => {
     const text = payload.stores[source.id];
-    const data = JSON.stringify(normalizeData(JSON.parse(text)));
+    const restored = normalizeData(JSON.parse(text));
+    if (restored.capture) restored.capture = newCaptureGeneration(restored.capture);
+    const data = JSON.stringify(restored);
     if (index === 0 && replaceTarget) {
       const plainName = cleanName(source.name) || "Me";
       const name = taken.has(plainName.toLowerCase()) ? restoredName(source.name, taken) : plainName;

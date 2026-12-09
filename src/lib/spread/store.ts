@@ -2,7 +2,8 @@ import { recoverNativeFiles, verifyNativeFiles, fileReferences } from "./native-
 import { collectFullPayload, fullBackupText, planRestoreAsNew, restoreCapacity, type FullBackupPayload } from "@/lib/spread/backup";
 import { isNativeApp, syncStatusBar } from "@/lib/spread/native";
 import { flushMirror, notifyStorageChanged, pinSnapshot } from "@/lib/spread/native-mirror";
-import { runMigrations } from "@/lib/spread/schema";
+import { CURRENT_SCHEMA, readSchemaVersion, runMigrations } from "@/lib/spread/schema";
+import { newCaptureGeneration, rotateStoredCapture, type ActualTimeCorrection, type CaptureContext, type CaptureFailure, type CaptureResult, type LocalCapture } from "./local-capture.ts";
 import { classifyStored } from "@/lib/spread/pristine";
 import { commitRestore, recoverRestore } from "@/lib/spread/restore-tx";
 import { planRollback } from "@/lib/spread/rollback";
@@ -120,6 +121,9 @@ type Store = {
   renameProfile: (id: string, name: string) => boolean;
   switchProfile: (id: string) => void;
   removeProfile: (id: string) => boolean;
+  captureContext: () => { context: CaptureContext; saved: CaptureSave } | null;
+  correctActualTime: (correction: ActualTimeCorrection) => { error: CaptureFailure } | { saved: CaptureSave };
+  saveLocalCapture: (command: LocalCapture, digest: string) => { result: CaptureResult; saved?: CaptureSave };
   moveWeek: (direction: -1 | 1 | "today") => void;
   openWeek: (key: string) => void;
   setHours: (hatId: string, hours: number) => void;
@@ -359,7 +363,15 @@ function emptyProfileId(state: { profiles: Profile[]; activeId: string | null })
     try {
       // Judge what is saved (the caller has flushed pending edits). A profile whose saved text is
       // unreadable is not empty: it holds something, so it is never overwritten.
-      const kind = classifyStored(localStorage.getItem(profile.store)).kind;
+      let saved = localStorage.getItem(profile.store);
+      if (saved) {
+        const data = JSON.parse(saved) as SpreadData;
+        if (data?.capture?.actualTime?.length === 0 && data.capture.receipts?.length === 0) {
+          const { capture: _capture, ...planner } = data;
+          saved = JSON.stringify(planner);
+        }
+      }
+      const kind = classifyStored(saved).kind;
       if (kind === "absent" || kind === "pristine") return profile.id;
     } catch {
       /* unreadable: not treated as empty */
@@ -522,6 +534,32 @@ let lifeEdits: LifeEdit[] = [];
 
 let pending: SpreadData | null = null;
 let persistTimer: number | null = null;
+type CaptureSave = { key: string; value: string };
+
+function writeCheckedProfile(set: (partial: { data: SpreadData }) => void, data: SpreadData): CaptureSave | null {
+  const saved = { key: activeStore, value: JSON.stringify(data) };
+  if (!put(saved.key, saved.value)) return null;
+  pending = null;
+  if (persistTimer !== null) window.clearTimeout(persistTimer);
+  persistTimer = null;
+  set({ data });
+  return saved;
+}
+
+function savedCaptureProfile(): CaptureSave | null {
+  try {
+    const value = localStorage.getItem(activeStore);
+    return value === null ? null : { key: activeStore, value };
+  } catch {
+    return null;
+  }
+}
+
+function captureProfileAvailable(state: Store): boolean {
+  return state.ready && !!state.activeId && !schemaLocked &&
+    state.profiles.some((profile) => profile.id === state.activeId && !profile.syncId && profile.store === activeStore) &&
+    readSchemaVersion(localStorage) === CURRENT_SCHEMA;
+}
 
 export function flushSpread() {
   if (persistTimer !== null) {
@@ -641,6 +679,103 @@ export const useSpread = create<Store>((set, get) => ({
     const session = readSession();
     if (!session) return;
     set(session);
+  },
+  captureContext: () => {
+    const state = get();
+    if (!captureProfileAvailable(state) || !state.activeId) return null;
+    const capture = state.data.capture ?? newCaptureGeneration();
+    const current = savedCaptureProfile();
+    const data = state.data.capture ? state.data : { ...state.data, capture };
+    const saved = current?.value === JSON.stringify(data) ? current : writeCheckedProfile(set, data);
+    if (!saved) return null;
+    const thisWeek = weekKey();
+    const nextWeek = shiftWeek(thisWeek, 1);
+    const week = ensureWeek({ ...state.data, currentWeek: thisWeek }).weeks[thisWeek];
+    const seconds = new Map<string, number>();
+    for (const entry of capture.actualTime) {
+      const total = entry.days.reduce((sum, day) =>
+        sum + (day.day >= thisWeek && day.day < nextWeek ? day.seconds : 0), 0);
+      seconds.set(entry.roleId, (seconds.get(entry.roleId) ?? 0) + total);
+    }
+    return { saved, context: {
+      profileId: state.activeId, generation: capture.generation, week: thisWeek,
+      destinations: state.data.hats.map(({ id, name }) => ({
+        id, name, actualSeconds: seconds.get(id) ?? 0,
+        budgetSeconds: Math.round((week.boxes.find((box) => box.hatId === id)?.hours ?? 0) * 3600),
+        placedSeconds: Math.round(3600 * week.allocations.reduce((total, block) => total + (block.hatId === id ? block.hours : 0), 0)),
+      })),
+      history: capture.actualTime.flatMap((entry) => entry.days.map((day) => ({
+        ...day, revision: day.revision ?? 0, id: entry.id, roleId: entry.roleId,
+      }))).filter((entry) => entry.seconds > 0 && entry.day >= shiftWeek(thisWeek, -25) && entry.day < nextWeek)
+        .sort((a, b) => b.day.localeCompare(a.day)).slice(0, 500),
+    } };
+  },
+  correctActualTime: (correction) => {
+    const state = get();
+    const capture = state.data.capture;
+    if (!captureProfileAvailable(state)) return { error: "capture-unavailable" };
+    if (capture?.generation !== correction.generation) return { error: "stale-capture" };
+    const entry = capture.actualTime.find((item) => item.id === correction.id);
+    const previous = entry?.days.find((day) => day.day === correction.day);
+    if (!entry || !previous || !state.data.hats.some((role) => role.id === entry.roleId)) return { error: "stale-time-entry" };
+    const revision = previous.revision ?? 0;
+    const alreadyApplied = revision === correction.revision + 1 && previous.seconds === correction.toSeconds;
+    if (!alreadyApplied && (revision !== correction.revision || previous.seconds !== correction.fromSeconds)) return { error: "stale-time-entry" };
+    const updated = { ...entry, days: entry.days.map((day) => day === previous
+      ? { ...day, seconds: correction.toSeconds, revision: revision + 1 } : day) };
+    const data = alreadyApplied ? state.data : {
+      ...state.data, capture: { ...capture, actualTime: capture.actualTime.map((item) => item === entry ? updated : item) },
+    };
+    const saved = writeCheckedProfile(set, data);
+    return saved ? { saved } : { error: "save-failed" };
+  },
+  saveLocalCapture: (command, digest) => {
+    const state = get();
+    const fail = (error: Extract<CaptureResult, { ok: false }>["error"]) => ({ result: { ok: false as const, error } });
+    if (!state.ready) return fail("not-ready");
+    if (command.profileId !== state.activeId) return fail("stale-profile");
+    if (!captureProfileAvailable(state)) return fail("capture-unavailable");
+    const capture = state.data.capture;
+    if (!capture || capture.generation !== command.generation) return fail("stale-capture");
+    const prior = capture.receipts.find((item) => item.id === command.id && item.generation === command.generation);
+    if (prior) {
+      if (prior.digest !== digest) return fail("request-id-reused");
+      const saved = savedCaptureProfile();
+      if (!saved) return fail("save-failed");
+      // Only a receipt in the current saved body may acknowledge a request after a restart.
+      try {
+        const diskCapture = (JSON.parse(saved.value) as SpreadData).capture;
+        if (diskCapture?.generation !== command.generation ||
+            !diskCapture.receipts?.some((item) => item.id === command.id && item.digest === digest)) return fail("save-failed");
+      } catch { return fail("save-failed"); }
+      return { result: { ok: true, receipt: prior }, saved };
+    }
+    if (!state.data.hats.some((role) => role.id === command.destinationId)) return fail("no-role");
+    const payload = command.payload;
+    const effectId = crypto.randomUUID();
+    const receipt = { id: command.id, generation: command.generation, digest, effectId };
+    let data = state.data;
+    let actualTime = capture.actualTime;
+    if (payload.type === "calendarTask") {
+      const target = weekKey(new Date(`${payload.day}T12:00:00`));
+      const seeded = ensureWeek({ ...data, currentWeek: target });
+      const week = seeded.weeks[target];
+      const boxes = week.boxes.map((box) => box.hatId === command.destinationId
+        ? { ...box, tasks: [...box.tasks, {
+          id: effectId, text: payload.summary, done: false,
+          content: { blocks: [{ id: crypto.randomUUID(), type: "notes" as const, text: payload.notes }] },
+          ...(payload.estimateMinutes === undefined ? {} : { estimateMinutes: payload.estimateMinutes }),
+        }] }
+        : box);
+      data = { ...seeded, currentWeek: data.currentWeek, weeks: { ...seeded.weeks, [target]: { ...week, boxes } } };
+    } else {
+      const days = payload.type === "fixedTime" ? [{ day: payload.day, seconds: payload.minutes * 60 }] : payload.days;
+      actualTime = [...actualTime, { id: effectId, roleId: command.destinationId, capturedAt: command.capturedAt, days }];
+    }
+    const saved = writeCheckedProfile(set, {
+      ...data, capture: { ...capture, actualTime, receipts: [...capture.receipts, receipt] },
+    });
+    return saved ? { result: { ok: true, receipt }, saved } : fail("save-failed");
   },
   enterBeta: (name) => {
     ensureProfile(set, get, name);
@@ -1221,10 +1356,12 @@ export const useSpread = create<Store>((set, get) => ({
   replaceData: (incoming) => {
     const open = get().profiles.find((profile) => profile.id === get().activeId);
     if (open?.syncId) return false;
-    const data = normalizeData(incoming);
-    flushSpread();
-    commit(set, data);
-    return true;
+    let data = normalizeData(incoming);
+    if (data.capture || get().data.capture) {
+      if (readSchemaVersion(localStorage) !== CURRENT_SCHEMA) return false;
+      data = { ...data, capture: newCaptureGeneration(data.capture) };
+    }
+    return writeCheckedProfile(set, purgeExpiredDeletedTasks(data)) !== null;
   },
   applySynced: (incoming, name) => {
     const data = normalizeData(incoming);
@@ -1278,7 +1415,22 @@ export const useSpread = create<Store>((set, get) => ({
     flushSpread();
     const plan = planRollback(entries);
     if (!plan.ok) return { ok: false, reason: plan.reason };
-    const committed = commitRestore(txStorage, { writes: plan.writes, rosterKey: PROFILES_KEY, rosterValue: plan.rosterValue });
+    const profileKeys = new Set(plan.profiles.map((profile) => profile.store));
+    let writes = plan.writes;
+    try {
+      writes = writes.map((write) => profileKeys.has(write.key)
+        ? { ...write, value: rotateStoredCapture(write.value) } : write);
+      for (const key of profileKeys) {
+        if (writes.some((write) => write.key === key)) continue;
+        const value = localStorage.getItem(key);
+        if (value === null) continue;
+        const rotated = rotateStoredCapture(value);
+        if (rotated !== value) writes.push({ key, value: rotated });
+      }
+    } catch {
+      return { ok: false, reason: "damaged" };
+    }
+    const committed = commitRestore(txStorage, { writes, rosterKey: PROFILES_KEY, rosterValue: plan.rosterValue });
     if (!committed.ok) return { ok: false, reason: committed.rolledBack ? "write-failed" : "rollback-failed" };
     // The roster is the commit point; bodies of profiles that are no longer listed are only leftovers.
     const keep = new Set(plan.profiles.map((profile) => profile.store));

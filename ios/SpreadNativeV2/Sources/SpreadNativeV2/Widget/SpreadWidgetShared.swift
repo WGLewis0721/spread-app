@@ -192,6 +192,16 @@ public enum SpreadWidgetDates {
         return String(format: "%04d-%02d-%02d", parts.year ?? 1970, parts.month ?? 1, parts.day ?? 1)
     }
 
+    /// Include a new-day entry even if WidgetKit defers the next requested reload.
+    public static func nextDay(after date: Date, in zone: TimeZone = .current) -> Date {
+        let c = calendar(zone)
+        return c.dateInterval(of: .day, for: date)?.end ?? date.addingTimeInterval(86400)
+    }
+
+    public static func dailyTimeline(_ requested: [Date], from date: Date, in zone: TimeZone = .current) -> [Date] {
+        Array(Set(requested + [date, nextDay(after: date, in: zone)])).sorted()
+    }
+
     /// The Monday of the week that contains `date`, as `YYYY-MM-DD`.
     public static func weekKey(for date: Date, in zone: TimeZone = .current) -> String {
         let c = calendar(zone)
