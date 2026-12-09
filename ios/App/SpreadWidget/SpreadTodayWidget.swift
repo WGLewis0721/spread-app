@@ -14,21 +14,16 @@ struct SpreadToday: Decodable {
 
 /// Reads today's counters from the shared App Group. Anything from an earlier day is ignored.
 enum SpreadTodayStore {
-    static func load() -> SpreadToday? {
+    static func load(at date: Date = Date()) -> SpreadToday? {
         guard let data = UserDefaults(suiteName: SpreadWidgetShared.appGroup)?
             .data(forKey: SpreadWidgetShared.todayKey),
               let value = try? JSONDecoder().decode(SpreadToday.self, from: data),
-              value.day == dayKey(Date()) else { return nil }
+              value.day == dayKey(date) else { return nil }
         return value
     }
 
     static func dayKey(_ date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.timeZone = .current
-        formatter.dateFormat = "yyyy-MM-dd"
-        return formatter.string(from: date)
+        SpreadWidgetDates.dayISO(date)
     }
 }
 
@@ -57,11 +52,11 @@ private struct SpreadTodayProvider: TimelineProvider {
         let plan = SpreadTodayStore.load()
         let focus = SpreadFocusWidgetStore.load()
         // With a running timer, add an entry at its deadline so the panel flips to "Finished" by itself.
-        let entries = (focus?.timelineDates(from: now) ?? [now]).map { (date: Date) -> Entry in
-            Entry(date: date, plan: plan, focus: focus)
+        let dates = SpreadWidgetDates.dailyTimeline(focus?.timelineDates(from: now) ?? [], from: now)
+        let entries = dates.map { date in
+            Entry(date: date, plan: plan?.day == SpreadTodayStore.dayKey(date) ? plan : nil, focus: focus)
         }
-        let tomorrow = Calendar.current.date(byAdding: .day, value: 1,
-            to: Calendar.current.startOfDay(for: now)) ?? now.addingTimeInterval(86400)
+        let tomorrow = SpreadWidgetDates.nextDay(after: now)
         completion(Timeline(entries: entries, policy: .after(tomorrow)))
     }
 }
