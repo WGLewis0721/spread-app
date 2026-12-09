@@ -751,6 +751,26 @@ final class LifeUITests: XCTestCase {
         waitUntilHittable(control)
     }
 
+    func testLifeWalletSettlesAcrossRepeatedFocusAndClose() {
+        startLife(ritualFixture: true)
+        let card = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'life-card-'")).firstMatch
+        waitUntilHittable(card)
+        let area = card.identifier
+        let target = app.descendants(matching: .any).matching(identifier: area).firstMatch
+        for index in 0..<100 {
+            waitUntilHittable(target)
+            target.tap()
+            let focused = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == 'Focused'"), object: target)
+            XCTAssertEqual(XCTWaiter.wait(for: [focused], timeout: 4), .completed, "Focus cycle \(index + 1)")
+            waitUntilHittable(target)
+            target.tap()
+            let closed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == 'Closed'"), object: target)
+            XCTAssertEqual(XCTWaiter.wait(for: [closed], timeout: 4), .completed, "Close cycle \(index + 1)")
+        }
+        capture("life-wallet-after-100-cycles")
+    }
+
     func testFocusedLifeDetailsAndTasksAreContextual() {
         startLife()
         let card = app.descendants(matching: .any)

@@ -101,7 +101,7 @@ struct LifeWalletStack: View {
                             .allowsHitTesting(!hidden)
                             .accessibilityHidden(hidden)
                             .opacity(hidden ? 0.35 : 1)
-                            .blur(radius: hidden && !reduceTransparency ? 10 : 0)
+                            .blur(radius: hidden && !reduceMotion && !reduceTransparency ? 10 : 0)
                             .zIndex(selectedRole == role.id ? Double(ordered.count + 1) : Double(index))
                             .animation(reduceMotion ? nil : SpreadTactile.walletFocus,
                                        value: focusActive)
@@ -164,12 +164,13 @@ struct LifeWalletStack: View {
         DragGesture(minimumDistance: 20, coordinateSpace: .global)
             .onEnded { value in
                 guard focusActive, selectedRole == id else { return }
-                let dy = value.translation.height
-                guard abs(dy) > abs(value.translation.width) * 1.5 else { return }
-                if dy < -85 || value.predictedEndTranslation.height < -200 {
-                    page(1)
-                } else if dy > 110 || value.predictedEndTranslation.height > 260 {
-                    select(id)
+                switch TactilePrecisionMath.walletSwipe(
+                    horizontal: value.translation.width, vertical: value.translation.height,
+                    projectedVertical: value.predictedEndTranslation.height
+                ) {
+                case .next: page(1)
+                case .close: select(id)
+                case .none: break
                 }
             }
     }
