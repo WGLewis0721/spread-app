@@ -17,6 +17,7 @@ struct NewSpreadSheet: View {
     }
 
     @State private var drafts = [Draft(id: 1)]
+    @FocusState private var namedDraft: Int?
     @State private var nextId = 2
     @State private var saving = false
     /// Shown inside the sheet when a save fails, so the entries stay here and the message is not left behind it.
@@ -28,6 +29,18 @@ struct NewSpreadSheet: View {
     private var roleWord: String { "Life area" }
     private var roleWords: String { "Life areas" }
     private func fieldName(_ index: Int) -> String { "Life area \(index + 1)" }
+    private var guidesCreation: Bool { onClose != nil }
+    private var pointsToSave: Bool { guidesCreation && ready && namedDraft == nil && !saving }
+
+    private var creationInstruction: String? {
+        guard guidesCreation else { return nil }
+        if saving { return "Saving your Life area…" }
+        if pendingWrite != nil { return "Tap Retry saving to keep your Life area." }
+        if namedDraft != nil && ready { return "Tap Done on the keyboard when the name looks right." }
+        if pointsToSave { return "Tap Save Life areas to continue." }
+        return "Tap Home to try it, or pick your own."
+    }
+
     private let quickStarts = ["work", "home", "family", "health", "personal"]
     private var emptyDraftIndex: Int? {
         drafts.firstIndex { $0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.category == nil }
@@ -35,45 +48,61 @@ struct NewSpreadSheet: View {
 
     var body: some View {
         SpreadSheetStack(canvas: LifePalette.canvas) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    Text("What would you like to make time for?")
-                        .font(Spread.callout).foregroundStyle(LifePalette.secondary)
-                    VStack(alignment: .leading, spacing: Spread.space2) {
-                        Text("Quick start").font(Spread.footnote).foregroundStyle(LifePalette.secondary)
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 180 : 96),
-                                                      spacing: Spread.space2)], spacing: Spread.space2) {
-                            ForEach(quickStarts, id: \.self) { category in
-                                let name = PalettePanel.categories.first { $0.id == category }?.label ?? category.capitalized
-                                let selected = drafts.contains { $0.category == category }
-                                Button { addQuickStart(name: name, category: category) } label: {
-                                    HStack(spacing: 4) {
-                                        Image(systemName: selected ? "checkmark" : "plus")
-                                            .accessibilityHidden(true)
-                                        Text(name)
-                                            .multilineTextAlignment(.center)
-                                    }
-                                    .font(.caption.bold())
-                                    .frame(maxWidth: .infinity, minHeight: Spread.minimumTarget)
+            ScrollViewReader { proxy in
+                form
+                    .onChange(of: pointsToSave) { _, highlightsSave in
+                        if highlightsSave { proxy.scrollTo("first-week-save-life", anchor: .bottom) }
+                    }
+            }
+        }
+        .presentationDetents([.large])
+        .interactiveDismissDisabled(saving)
+        .presentationDragIndicator(.visible)
+    }
+
+    private var form: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("What would you like to make time for?")
+                    .font(Spread.callout).foregroundStyle(LifePalette.secondary)
+                VStack(alignment: .leading, spacing: Spread.space2) {
+                    Text("Quick start").font(Spread.footnote).foregroundStyle(LifePalette.secondary)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 180 : 96),
+                                                  spacing: Spread.space2)], spacing: Spread.space2) {
+                        ForEach(quickStarts, id: \.self) { category in
+                            let name = PalettePanel.categories.first { $0.id == category }?.label ?? category.capitalized
+                            let selected = drafts.contains { $0.category == category }
+                            Button { addQuickStart(name: name, category: category) } label: {
+                                HStack(spacing: 4) {
+                                    Image(systemName: selected ? "checkmark" : "plus")
+                                        .accessibilityHidden(true)
+                                    Text(name)
+                                        .multilineTextAlignment(.center)
                                 }
-                                .buttonStyle(.spreadPress)
-                                .spreadChip(selected: selected, usesLifePalette: true)
-                                .disabled(saving || selected || (drafts.count >= 5 && emptyDraftIndex == nil))
-                                .accessibilityAddTraits(selected ? .isSelected : [])
-                                .accessibilityIdentifier("quick-life-" + category)
+                                .font(.caption.bold())
+                                .frame(maxWidth: .infinity, minHeight: Spread.minimumTarget)
                             }
+                            .buttonStyle(.spreadPress)
+                            .spreadChip(selected: selected, usesLifePalette: true)
+                            .disabled(saving || (guidesCreation && pendingWrite != nil) || selected || (drafts.count >= 5 && emptyDraftIndex == nil))
+                            .accessibilityAddTraits(selected ? .isSelected : [])
+                            .accessibilityIdentifier("quick-life-" + category)
+                            .firstWeekSpotlight(guidesCreation ? !pointsToSave && namedDraft == nil && category == "home" : nil,
+                                                radius: Spread.minimumTarget / 2)
                         }
                     }
-                    if saving {
-                        ProgressView("Saving Life areas…")
-                    } else {
-                        ForEach(drafts) { draft in
-                            if let index = drafts.firstIndex(where: { $0.id == draft.id }) {
-                                draftCard(index)
-                                    .disabled(pendingWrite?.rowID == draft.id)
-                            }
+                }
+                if saving {
+                    ProgressView("Saving Life areas…")
+                } else {
+                    ForEach(drafts) { draft in
+                        if let index = drafts.firstIndex(where: { $0.id == draft.id }) {
+                            draftCard(index)
+                                .disabled(pendingWrite?.rowID == draft.id)
                         }
                     }
+                }
+                if !guidesCreation {
                     Button {
                         drafts.append(Draft(id: nextId))
                         nextId += 1
@@ -89,39 +118,39 @@ struct NewSpreadSheet: View {
                     .buttonStyle(.spreadPress)
                     .disabled(saving)
                     .accessibilityIdentifier("add-another-spread")
-                    if let saveFailure = saveFailure {
-                        Text(saveFailure)
-                            .font(Spread.callout).foregroundStyle(Spread.danger)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityIdentifier("add-life-error")
-                    }
-                    Button { save() } label: {
-                        Text(pendingWrite == nil ? "Save \(roleWords)" : "Retry saving")
-                            .font(.system(.body, weight: .semibold)).foregroundStyle(Spread.onAccent)
-                            .frame(maxWidth: .infinity, minHeight: 50)
-                            .background(Capsule().fill(Spread.accentGradient))
-                    }
-                    .buttonStyle(.spreadPress)
-                    .disabled(!ready || saving)
-                    .opacity(ready ? 1 : Spread.disabledOpacity)
-                    .accessibilityIdentifier("save-spreads")
                 }
-                .padding(Spread.space5)
+                if let saveFailure = saveFailure {
+                    Text(saveFailure)
+                        .font(Spread.callout).foregroundStyle(Spread.danger)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("add-life-error")
+                }
+                Button { save() } label: {
+                    Text(pendingWrite == nil ? "Save \(roleWords)" : "Retry saving")
+                        .font(.system(.body, weight: .semibold)).foregroundStyle(Spread.onAccent)
+                        .frame(maxWidth: .infinity, minHeight: 50)
+                        .background(Capsule().fill(Spread.accentGradient))
+                }
+                .buttonStyle(.spreadPress)
+                .disabled(!ready || saving)
+                .opacity(ready ? 1 : Spread.disabledOpacity)
+                .accessibilityIdentifier("save-spreads")
+                .firstWeekSpotlight(guidesCreation && ready ? pointsToSave : nil, radius: 25)
+                .id("first-week-save-life")
             }
-            .navigationTitle("Add Life")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                // Creating drafts discards them on Cancel, so the leading control is Cancel, not Close.
-                ToolbarItem(placement: .cancellationAction) {
-                    Button { close() } label: { Text("Cancel").tapTarget() }
-                        .disabled(saving)
-                        .accessibilityIdentifier("add-life-cancel")
-                }
+            .padding(Spread.space5)
+        }
+        .firstWeekInstruction(creationInstruction)
+        .navigationTitle("Add Life")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            // Creating drafts discards them on Cancel, so the leading control is Cancel, not Close.
+            ToolbarItem(placement: .cancellationAction) {
+                Button { close() } label: { Text("Cancel").tapTarget() }
+                    .disabled(saving)
+                    .accessibilityIdentifier("add-life-cancel")
             }
         }
-        .presentationDetents([.large])
-        .interactiveDismissDisabled(saving)
-        .presentationDragIndicator(.visible)
     }
 
     private func close() {
@@ -147,29 +176,36 @@ struct NewSpreadSheet: View {
                         .overlay(RoundedRectangle(cornerRadius: Spread.radiusControl, style: .continuous).strokeBorder(LifePalette.line, lineWidth: 0.5))
                         .accessibilityLabel("\(fieldName(index)) name")
                         .accessibilityIdentifier("role-name-field")
+                        .focused($namedDraft, equals: draft.id)
+                        .submitLabel(guidesCreation ? .done : .return)
+                        .onSubmit { if guidesCreation { namedDraft = nil } }
+                        .firstWeekSpotlight(guidesCreation && (index == 0 || namedDraft == draft.id) ?
+                                            namedDraft == draft.id : nil, radius: Spread.radiusControl)
                 }
             }
-            HStack {
-                Text("Hours each week").font(Spread.callout).foregroundStyle(LifePalette.secondary)
-                Spacer()
-                HourStepper(value: draft.hours, label: "Hours for Life area \(index + 1)", step: 0.5) { hours in
-                    drafts[index].hours = hours
-                }
-            }
-            Text("Symbol" + (draft.category.flatMap { id in PalettePanel.categories.first { $0.id == id }?.label }.map { " · " + $0 } ?? ""))
-                .font(Spread.footnote).foregroundStyle(LifePalette.secondary)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Spread.space1), count: 5), spacing: 6) {
-                ForEach(PalettePanel.categories, id: \.id) { item in
-                    let selected = draft.category == item.id
-                    Button { drafts[index].category = item.id } label: {
-                        RoleBadge(category: item.id, color: PalettePanel.categoryColors[item.id] ?? Spread.roleFallbackHex, size: 36)
-                            .frame(width: Spread.minimumTarget, height: Spread.minimumTarget)
-                            .overlay(RoundedRectangle(cornerRadius: Spread.radiusControl, style: .continuous).strokeBorder(LifePalette.ink, lineWidth: selected ? 2 : 0).frame(width: Spread.minimumTarget, height: Spread.minimumTarget))
-                            .contentShape(Rectangle())
+            if !guidesCreation {
+                HStack {
+                    Text("Hours each week").font(Spread.callout).foregroundStyle(LifePalette.secondary)
+                    Spacer()
+                    HourStepper(value: draft.hours, label: "Hours for Life area \(index + 1)", step: 0.5) { hours in
+                        drafts[index].hours = hours
                     }
-                    .buttonStyle(.spreadPress)
-                    .accessibilityLabel(item.label)
-                    .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+                Text("Symbol" + (draft.category.flatMap { id in PalettePanel.categories.first { $0.id == id }?.label }.map { " · " + $0 } ?? ""))
+                    .font(Spread.footnote).foregroundStyle(LifePalette.secondary)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Spread.space1), count: 5), spacing: 6) {
+                    ForEach(PalettePanel.categories, id: \.id) { item in
+                        let selected = draft.category == item.id
+                        Button { drafts[index].category = item.id } label: {
+                            RoleBadge(category: item.id, color: PalettePanel.categoryColors[item.id] ?? Spread.roleFallbackHex, size: 36)
+                                .frame(width: Spread.minimumTarget, height: Spread.minimumTarget)
+                                .overlay(RoundedRectangle(cornerRadius: Spread.radiusControl, style: .continuous).strokeBorder(LifePalette.ink, lineWidth: selected ? 2 : 0).frame(width: Spread.minimumTarget, height: Spread.minimumTarget))
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.spreadPress)
+                        .accessibilityLabel(item.label)
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                    }
                 }
             }
         }
@@ -180,7 +216,12 @@ struct NewSpreadSheet: View {
 
     private func addQuickStart(name: String, category: String) {
         guard !saving, !drafts.contains(where: { $0.category == category }) else { return }
-        if let index = emptyDraftIndex {
+        if guidesCreation, !drafts.isEmpty {
+            guard pendingWrite == nil else { return }
+            namedDraft = nil
+            drafts[0].name = name
+            drafts[0].category = category
+        } else if let index = emptyDraftIndex {
             drafts[index].name = name
             drafts[index].category = category
         } else if drafts.count < 5 {

@@ -103,6 +103,8 @@ struct SpreadArrowValueControl: View {
     var detail: String? = nil
     var onValue: (() -> Void)? = nil
     var valueIdentifier = "arrow-current-value"
+    var guideValue: Bool? = nil
+    var guideIncrease: Bool? = nil
     var leftDisabled = false
     var rightDisabled = false
     var repeatsOnHold = false
@@ -116,6 +118,7 @@ struct SpreadArrowValueControl: View {
         HStack(spacing: 0) {
             SpreadArrowButton(direction: -1, label: leftLabel,
                               disabled: leftDisabled, repeatsOnHold: repeatsOnHold) { onMove(-1) }
+                .firstWeekSpotlight(guideValue == true || guideIncrease == true ? false : nil)
             Button { onValue?() } label: {
                 VStack(spacing: 2) {
                     // Standard sizes may shrink a little to fit. Accessibility sizes wrap instead, so text is never scaled down.
@@ -142,8 +145,10 @@ struct SpreadArrowValueControl: View {
             .disabled(onValue == nil)
             .accessibilityLabel(value + (detail.map { ", " + $0 } ?? ""))
             .accessibilityIdentifier(valueIdentifier)
+            .firstWeekSpotlight(guideValue, radius: 24)
             SpreadArrowButton(direction: 1, label: rightLabel,
                               disabled: rightDisabled, repeatsOnHold: repeatsOnHold) { onMove(1) }
+                .firstWeekSpotlight(guideIncrease ?? (guideValue == true ? false : nil), radius: 22)
         }
         .frame(maxWidth: .infinity, minHeight: 54)
         .padding(3)

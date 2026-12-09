@@ -14,6 +14,7 @@ struct HourStepper: View {
     var revision: Int? = nil
     var context: String = ""
     var onScrub: ((Double, Int?) async -> Bool)? = nil
+    var guideIncrease: Bool? = nil
     let onChange: (Double) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -37,6 +38,7 @@ struct HourStepper: View {
             }
             .buttonStyle(.spreadPress)
             .accessibilityLabel("Decrease \(label)\(step < 1 ? " by half an hour" : "")")
+            .firstWeekSpotlight(guideIncrease == true ? false : nil)
             Button {
                 guard origin == nil else { return }
                 numericText = SpreadHours.text(value); numericOpen = true
@@ -50,6 +52,7 @@ struct HourStepper: View {
             .accessibilityLabel("\(label), \(SpreadHours.spoken(displayed))")
             .accessibilityValue(draft == nil ? "Saved" : saving ? "Saving" : "Draft")
             .accessibilityHint("Enter hours, or drag horizontally to adjust")
+            .firstWeekSpotlight(guideIncrease == true ? false : nil)
             .accessibilityAdjustableAction { adjust($0 == .increment ? step : -step) }
             .simultaneousGesture(scrub, including: onScrub == nil ? .none : .all)
             Button { adjust(step) } label: {
@@ -57,6 +60,7 @@ struct HourStepper: View {
             }
             .buttonStyle(.spreadPress)
             .accessibilityLabel("Increase \(label)\(step < 1 ? " by half an hour" : "")")
+            .firstWeekSpotlight(guideIncrease, radius: 22)
         }
         .disabled(saving)
         .onChange(of: contact) { _, active in

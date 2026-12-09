@@ -167,14 +167,27 @@ struct LifeReserveSheet: View {
     let roleId: String
     var onClose: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
+    private var placementSaved: Bool {
+        planner.saveFailure == nil && (planner.snapshot?.placedHours(for: roleId) ?? 0) > 0
+    }
+
+    private var placementInstruction: String? {
+        guard onClose != nil else { return nil }
+        if planner.saveFailure != nil { return "Tap Retry saving to keep your planned time." }
+        if placementSaved { return "Tap Done to continue." }
+        return "Tap + beside the day you want. Each tap adds 30 minutes."
+    }
+
     var body: some View {
         SpreadSheetStack {
             ScrollView {
                 if let snapshot = planner.snapshot, let role = snapshot.roles.first(where: { $0.id == roleId }) {
                     VStack(alignment: .leading, spacing: Spread.space4) {
                         Text("\(SpreadHours.text(snapshot.remainingHours(for: roleId)))h still to place this week").font(.title2.bold())
-                        Text("Reserve time on the days that fit. Move a day's tasks before returning its last reserved hour.")
-                            .font(.subheadline).foregroundStyle(LifePalette.secondary)
+                        if onClose == nil {
+                            Text("Reserve time on the days that fit. Move a day's tasks before returning its last reserved hour.")
+                                .font(.subheadline).foregroundStyle(LifePalette.secondary)
+                        }
                         ForEach(0..<7, id: \.self) { position in
                             let day = PlannerOrder.day(weekKey: snapshot.weekKey, displayPosition: position)
                             let allocation = snapshot.allocations.first { $0.roleId == roleId && $0.day == day }
@@ -202,23 +215,30 @@ struct LifeReserveSheet: View {
                         if onClose != nil && planner.saveFailure != nil {
                             Button("Retry saving") { Task { _ = await planner.send(["type": "retrySave"]) } }
                                 .frame(minHeight: Spread.minimumTarget).disabled(planner.busy)
+                                .firstWeekSpotlight(true)
                         }
                     }.padding(Spread.space5)
                 }
             }.spreadListSurface()
+            .firstWeekInstruction(placementInstruction, onBack: onClose, backDisabled: planner.busy)
             .navigationTitle("Place hours").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") {
                         if let onClose { onClose() }
                         else { dismiss() }
-                    }.disabled(onClose != nil && planner.busy)
+                    }
+                    .disabled(onClose != nil && (!placementSaved || planner.busy))
+                    .firstWeekSpotlight(onClose == nil ? nil : placementSaved, radius: 18)
+                    .accessibilityIdentifier("life-reserve-done")
                 }
             }
         }.presentationDragIndicator(.visible)
     }
     private func adjustment(_ role: Responsibility, day: String, allocation: DayAllocation?) -> some View {
-        HourStepper(value: allocation?.hours ?? 0, label: "\(role.name) on \(day)", step: 0.5) { value in
+        let highlightDay = onClose != nil && !placementSaved && planner.saveFailure == nil
+        return HourStepper(value: allocation?.hours ?? 0, label: "\(role.name) on \(day)", step: 0.5,
+                           guideIncrease: highlightDay ? true : nil) { value in
             Task {
                 let ok: Bool
                 if let allocation { ok = await planner.setAllocationHours(allocation, to: value) }

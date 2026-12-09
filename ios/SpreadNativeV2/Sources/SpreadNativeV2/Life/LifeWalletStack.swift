@@ -464,17 +464,49 @@ struct LifeQuickAdd: View {
     @State private var saving = false
     @State private var pendingTaskID: String?
     @FocusState private var focused: Bool
+    private var taskName: String { title.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private var taskInstruction: String {
+        if saving { return "Saving your task…" }
+        if pendingTaskID != nil { return "Tap Retry saving to keep your task." }
+        if taskName.isEmpty { return "Type one thing to do, like “Water the plant.”" }
+        return "Tap Add task to save it."
+    }
+
     var body: some View {
+        if onCancel != nil {
+            ScrollView {
+                controls
+                    .padding(Spread.space4)
+                    .lifeSurface()
+                    .frame(maxWidth: 620).padding(Spread.space4).frame(maxWidth: .infinity)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .foregroundStyle(LifePalette.ink)
+            .firstWeekInstruction(taskInstruction)
+        } else {
+            controls
+        }
+    }
+
+    private var controls: some View {
         VStack(alignment: .leading, spacing: Spread.space2) {
             if expanded || onCancel != nil {
                 TextField("Task name", text: $title).focused($focused).submitLabel(.done)
                     .frame(minHeight: Spread.minimumTarget).onSubmit { Task { await save() } }
                     .disabled(pendingTaskID != nil)
                     .accessibilityIdentifier("life-add-task-name")
+                    .firstWeekSpotlight(onCancel == nil ? nil : taskName.isEmpty)
                 HStack {
-                    Button(pendingTaskID == nil ? "Add task" : "Retry saving") { Task { await save() } }
-                        .disabled(saving || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                        .opacity(saving || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Spread.disabledOpacity : 1)
+                    Button { Task { await save() } } label: {
+                        Text(pendingTaskID == nil ? "Add task" : "Retry saving")
+                            .frame(minHeight: onCancel == nil ? nil : Spread.minimumTarget)
+                            .contentShape(Rectangle())
+                    }
+                        .disabled(saving || taskName.isEmpty)
+                        .opacity(saving || taskName.isEmpty ? Spread.disabledOpacity : 1)
+                        .firstWeekSpotlight(onCancel == nil ? nil : !taskName.isEmpty && !saving)
+                        .accessibilityIdentifier("life-quick-add-save")
                     Button("Cancel") {
                         withAnimation(reduceMotion ? nil : SpreadTactile.snap) { expanded = false }
                         title = ""
@@ -500,7 +532,7 @@ struct LifeQuickAdd: View {
     }
     private func save() async {
         guard !saving else { return }
-        let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = taskName
         guard !name.isEmpty else { return }
         saving = true
         defer { saving = false }
