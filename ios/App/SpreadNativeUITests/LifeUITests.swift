@@ -128,8 +128,10 @@ final class LifeUITests: XCTestCase {
         taskList.tap()
 
         let task = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Share the proposal")).firstMatch
-        revealFirstWeekControl(task)
-        task.tap()
+        XCTAssertTrue(task.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.windows.firstMatch.frame.contains(task.frame))
+        // Tap the visible title. XCTest's default hit point can resolve to the separate row actions.
+        task.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.3)).tap()
         let noteEditor = app.descendants(matching: .any).matching(identifier: "content-notes").firstMatch
         XCTAssertTrue(noteEditor.waitForExistence(timeout: 10))
         capture("audit-v2-baseline-notes")
