@@ -1493,10 +1493,12 @@ private struct LifeGestureHelp: View {
                     Text("Choose an area. Turn right to add time. Turn left to return it.")
                     Text("Tap the center number to pause and separate Life areas.")
                 }
+                .listRowBackground(LifePalette.surface)
                 Section("Feedback") {
                     Toggle("Touch feedback", isOn: $touchFeedback)
                     Button("Show tips again") { showTips = true }
                 }
+                .listRowBackground(LifePalette.surface)
             }.lifeSheetListSurface()
             .navigationTitle("Gesture help")
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }

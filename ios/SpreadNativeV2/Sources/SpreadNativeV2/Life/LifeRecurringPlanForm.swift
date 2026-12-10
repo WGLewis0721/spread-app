@@ -155,12 +155,14 @@ struct LifeRecurringPlanForm: View {
                     }
                     .accessibilityIdentifier("plan-ahead-back-to-plans")
                 }
+                .listRowBackground(LifePalette.surface)
             }
             if let issue = snapshot.recurrenceIssue {
                 Section {
                     Label(issue, systemImage: "exclamationmark.triangle")
                         .foregroundStyle(Spread.danger)
                 }
+                .listRowBackground(LifePalette.surface)
             }
             if editingPlanId == nil, snapshot.life?.capacityHours == nil {
                 Section {
@@ -169,6 +171,7 @@ struct LifeRecurringPlanForm: View {
                         .font(.subheadline)
                         .foregroundStyle(LifePalette.secondary)
                 }
+                .listRowBackground(LifePalette.surface)
             }
             if let preset = initialPreset, preset.roleId == roleId, editingPlanId == nil {
                 Section {
@@ -176,6 +179,7 @@ struct LifeRecurringPlanForm: View {
                         .font(.subheadline)
                         .foregroundStyle(LifePalette.secondary)
                 }
+                .listRowBackground(LifePalette.surface)
             }
             Section {
                 LifeAreaMenuRow(title: "Life area", selection: $roleId, roles: snapshot.roles)
@@ -220,6 +224,7 @@ struct LifeRecurringPlanForm: View {
                      ? "This sets aside weekly hours. It does not choose a day or repeat tasks."
                      : "Hours go on the chosen days in each scheduled week. No tasks are copied.")
             }
+            .listRowBackground(LifePalette.surface)
             Section {
                 // A responsive 4/8pt chip grid replaces seven always-visible
                 // switches. Day steppers expand only when someone needs them.
@@ -273,6 +278,7 @@ struct LifeRecurringPlanForm: View {
                      ? "Select days to place fixed hours. Without chosen days, only weekly hours repeat."
                      : "Total " + SpreadHours.spoken(weeklyHours) + " per scheduled week.")
             }
+            .listRowBackground(LifePalette.surface)
             if selectedRule != nil {
                 Section("Change") {
                     Picker("Apply changes to", selection: $editScope) {
@@ -296,6 +302,7 @@ struct LifeRecurringPlanForm: View {
                     }
                     .foregroundStyle(Spread.danger)
                 }
+                .listRowBackground(LifePalette.surface)
             }
             if let preview {
                 Section("Preview before confirming") {
@@ -338,6 +345,7 @@ struct LifeRecurringPlanForm: View {
                             .foregroundStyle(Spread.danger)
                     }
                 }
+                .listRowBackground(LifePalette.surface)
             }
         }
         .lifeSheetListSurface()

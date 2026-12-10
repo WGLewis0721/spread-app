@@ -34,6 +34,7 @@ struct LifeManageSheet: View {
                     TextField("Name", text: $name).accessibilityIdentifier("life-area-name")
                     Text("Names, colors and symbols apply to all weeks.").font(.subheadline)
                 }
+                .listRowBackground(LifePalette.surface)
                 Section {
                     TextField("What matters here?", text: $intention, axis: .vertical)
                         .lineLimit(1...3)
@@ -45,6 +46,7 @@ struct LifeManageSheet: View {
                     Text(intentionTooLong ? "Use 120 characters or fewer." : "Optional. Shown on this Life area’s card.")
                         .foregroundStyle(intentionTooLong ? Spread.danger : LifePalette.secondary)
                 }
+                .listRowBackground(LifePalette.surface)
                 if let snapshot = planner.snapshot,
                    let role = snapshot.roles.first(where: { $0.id == roleId }) {
                     Section("Weekly area hours") {
@@ -70,6 +72,7 @@ struct LifeManageSheet: View {
                                 .font(.subheadline).foregroundStyle(LifePalette.secondary)
                         }
                     }
+                    .listRowBackground(LifePalette.surface)
                 }
                 Section("Symbol") {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Spread.space1), count: 5)) {
@@ -85,6 +88,7 @@ struct LifeManageSheet: View {
                         }
                     }
                 }
+                .listRowBackground(LifePalette.surface)
                 Section("Color") {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Spread.space1), count: 5)) {
                         ForEach(PalettePanel.colors, id: \.self) { hex in
@@ -96,6 +100,7 @@ struct LifeManageSheet: View {
                         }
                     }
                 }
+                .listRowBackground(LifePalette.surface)
                 Section {
                     Button("Delete Life area", role: .destructive) {
                         Task { await deleteRole() }
@@ -105,6 +110,7 @@ struct LifeManageSheet: View {
                     Text("This also removes its tasks and hours across all weeks. Undo is available until another unrelated change.")
                         .font(.subheadline).foregroundStyle(LifePalette.secondary)
                 }
+                .listRowBackground(LifePalette.surface)
                 if savingHours { ProgressView("Saving area hours…") }
                 if let error = planner.error { Text(error).foregroundStyle(Spread.danger) }
             }.lifeSheetListSurface()
@@ -277,6 +283,7 @@ struct LifePrioritySheet: View {
                     Button("Find time") { Task { await findTime() } }.disabled(working || day.isEmpty)
                     Button("Save weekly goal") { Task { await saveGoal() } }.disabled(working || day.isEmpty)
                 }
+                .listRowBackground(LifePalette.surface)
                 if let preview {
                     Section("Time preview") {
                         Text("\(SpreadHours.text(preview.reservedHours))h already reserved")
@@ -293,6 +300,7 @@ struct LifePrioritySheet: View {
                                 .disabled(working || planner.state?.revision != previewRevision)
                         }
                     }
+                    .listRowBackground(LifePalette.surface)
                 }
                 if planner.snapshot?.life?.priorityRoleId == roleId {
                     Section {
@@ -307,6 +315,7 @@ struct LifePrioritySheet: View {
                             }
                         }.disabled(working)
                     }
+                    .listRowBackground(LifePalette.surface)
                 }
                 if let error = planner.error { Text(error).foregroundStyle(Spread.danger) }
             }.lifeSheetListSurface()

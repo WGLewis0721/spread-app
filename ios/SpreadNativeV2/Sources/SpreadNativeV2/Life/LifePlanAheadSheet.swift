@@ -87,6 +87,7 @@ struct LifePlanAheadSheet: View {
                                 }
                                 .accessibilityIdentifier("plan-ahead-back-to-plans")
                             }
+                            .listRowBackground(LifePalette.surface)
                             Section {
                                 Text("Move time to another week. Nothing moves until you preview and confirm.")
                                     .font(.subheadline)
@@ -111,6 +112,7 @@ struct LifePlanAheadSheet: View {
                                     }
                                 }
                             } header: { Text("From this week") }
+                            .listRowBackground(LifePalette.surface)
 
                             Section {
                                 DatePicker("Move to", selection: $destinationDate,
@@ -127,6 +129,7 @@ struct LifePlanAheadSheet: View {
                                 Text("Enter the destination week's total hours only if that week has none. A total it already has is never changed here.")
                                     .font(.caption).foregroundStyle(LifePalette.secondary)
                             } header: { Text("To a future week") }
+                            .listRowBackground(LifePalette.surface)
 
                             Section {
                                 if let preview {
@@ -162,6 +165,7 @@ struct LifePlanAheadSheet: View {
                                         .foregroundStyle(LifePalette.secondary)
                                 }
                             } header: { Text("Preview before moving") }
+                            .listRowBackground(LifePalette.surface)
                         }
                     }
                     .lifeSheetListSurface()
@@ -324,6 +328,7 @@ struct LifePlanAheadSheet: View {
             } footer: {
                 Text("Based on this week. Open one to preview or change it before you confirm.")
             }
+            .listRowBackground(LifePalette.surface)
         }
     }
 
@@ -345,6 +350,7 @@ struct LifePlanAheadSheet: View {
             .disabled(snapshot.roles.isEmpty)
             .accessibilityIdentifier("plan-ahead-new-schedule")
         }
+        .listRowBackground(LifePalette.surface)
         Section {
             if activeRules.isEmpty {
                 Text("No repeating schedules yet. A schedule sets weekly hours for one Life area.")
@@ -379,6 +385,7 @@ struct LifePlanAheadSheet: View {
         } header: {
             Text("Your plans")
         }
+        .listRowBackground(LifePalette.surface)
         presetsSection
         copyEntrySection
     }
@@ -409,6 +416,7 @@ struct LifePlanAheadSheet: View {
         } footer: {
             Text("Copy your week forward or transfer hours once. Both require a preview.")
         }
+        .listRowBackground(LifePalette.surface)
     }
 
     private var copyFirstWeek: Int { (copyBatch - 1) * 8 + 1 }
@@ -436,6 +444,7 @@ struct LifePlanAheadSheet: View {
             }
             .accessibilityIdentifier("plan-ahead-back-to-plans")
         }
+        .listRowBackground(LifePalette.surface)
         Section {
             Text("Copies the week of \(PlannerDates.label(PlannerDates.date(snapshot.weekKey), pattern: "MMM d")) into the next eight weeks. Nothing changes until you confirm.")
                 .font(.subheadline)
@@ -450,6 +459,7 @@ struct LifePlanAheadSheet: View {
         } footer: {
             Text("Each batch covers eight weeks. Copy the next batch later, when you want it.")
         }
+        .listRowBackground(LifePalette.surface)
         Section {
             if let copyPreview {
                 copyPreviewRows(copyPreview)
@@ -461,6 +471,7 @@ struct LifePlanAheadSheet: View {
         } header: {
             Text("Preview before copying")
         }
+        .listRowBackground(LifePalette.surface)
     }
 
     /// The preview, in words: how many weeks fill, what each receives, and each week's status.
