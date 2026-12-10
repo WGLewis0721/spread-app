@@ -95,7 +95,7 @@ struct TaskSheet: View {
                                 ProgressView("Opening task content…")
                             } else if !supported {
                                 Text("This content requires a newer version of Spread. It will be preserved.")
-                                    .font(Spread.footnote).foregroundStyle(Spread.secondary)
+                                    .font(Spread.footnote).foregroundStyle(LifePalette.secondary)
                             } else if let note = expandedNote, let block = content.blocks.first(where: { $0.id == note }) {
                                 expandedNotes(block)
                             } else {
@@ -203,11 +203,11 @@ struct TaskSheet: View {
                 .font(.subheadline)
                 .frame(maxWidth: .infinity, minHeight: Spread.minimumTarget)
                 .padding(.horizontal, Spread.space3)
-                .background(Spread.inset, in: RoundedRectangle(cornerRadius: Spread.radiusControl))
+                .background(LifePalette.fill, in: RoundedRectangle(cornerRadius: Spread.radiusControl))
             }
             .accessibilityIdentifier("task-estimate")
             Text("Estimates help you plan; they don't reserve hours on a day.")
-                .font(.caption).foregroundStyle(Spread.secondary)
+                .font(.caption).foregroundStyle(LifePalette.secondary)
         }
     }
 
@@ -228,7 +228,7 @@ struct TaskSheet: View {
                 RoleBadge(category: role.category == "custom" ? nil : role.category, color: role.color, size: 44)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(role.name).font(.system(.headline, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
-                    Text(placementText(task)).font(.system(.footnote)).foregroundStyle(Spread.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(placementText(task)).font(.system(.footnote)).foregroundStyle(LifePalette.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 8)
                 Button {
@@ -241,7 +241,7 @@ struct TaskSheet: View {
                     .font(.system(.subheadline, weight: .semibold))
                     .foregroundStyle(task.done ? Spread.onAccent : Spread.accent)
                     .padding(.horizontal, 14).frame(minHeight: Spread.minimumTarget)
-                    .spreadChip(selected: task.done)
+                    .spreadChip(selected: task.done, usesLifePalette: true)
                 }
                 .buttonStyle(.spreadPress)
                 .accessibilityLabel(task.done ? "Mark not done" : "Mark done")
@@ -249,7 +249,7 @@ struct TaskSheet: View {
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .spreadCard(edge: Color(hex: role.color))
+            .spreadCard(edge: Color(hex: role.color), usesLifePalette: true)
         }
     }
 
@@ -463,7 +463,7 @@ struct TaskSheet: View {
             HStack {
                 Text(label(for: block.type))
                     .font(.system(.footnote, weight: .medium))
-                    .foregroundStyle(Spread.secondary)
+                    .foregroundStyle(LifePalette.secondary)
                 Spacer()
                 if block.type == "notes" {
                     Button { expandedNote = block.id } label: {
@@ -514,7 +514,7 @@ struct TaskSheet: View {
             .frame(minHeight: 120)
             .scrollContentBackground(.hidden)
             .padding(Spread.space2)
-            .background(Spread.elevated, in: RoundedRectangle(cornerRadius: Spread.radiusRow))
+            .background(LifePalette.surface, in: RoundedRectangle(cornerRadius: Spread.radiusRow))
             .accessibilityLabel("Notes")
             .accessibilityIdentifier("content-notes")
     }
@@ -523,7 +523,7 @@ struct TaskSheet: View {
     private func expandedNotes(_ block: NativeContentBlock) -> some View {
         VStack(alignment: .leading, spacing: Spread.space2) {
             HStack {
-                Text("Notes").font(.system(.footnote, weight: .medium)).foregroundStyle(Spread.secondary)
+                Text("Notes").font(.system(.footnote, weight: .medium)).foregroundStyle(LifePalette.secondary)
                 Spacer()
                 Button { expandedNote = nil } label: { Text("Done").font(.system(.subheadline, weight: .semibold)).tapTarget() }
             }
@@ -551,7 +551,7 @@ struct TaskSheet: View {
                 let item = items[index]
                 HStack(spacing: 6) {
                     Text(outlineMarker(index: index, level: Int(item.level)))
-                        .font(.system(.subheadline, weight: .medium)).foregroundStyle(Spread.secondary)
+                        .font(.system(.subheadline, weight: .medium)).foregroundStyle(LifePalette.secondary)
                         .frame(width: 34 + CGFloat(item.level) * 16, alignment: .trailing)
                     TextField(item.level == 0 ? "Point" : "Detail", text: Binding(get: {
                         guard let items = content.blocks.first(where: { $0.id == block.id })?.items,
@@ -654,7 +654,7 @@ struct TaskSheet: View {
                     .accessibilityLabel("Task photo")
             } else {
                 Text("This photo could not be decoded. The original is preserved until you remove it.")
-                    .font(Spread.footnote).foregroundStyle(Spread.secondary)
+                    .font(Spread.footnote).foregroundStyle(LifePalette.secondary)
             }
         }
     }
@@ -682,7 +682,7 @@ struct TaskSheet: View {
                     }
                     .accessibilityIdentifier("format-photo")
                 }
-                .background(Spread.canvas, in: RoundedRectangle(cornerRadius: Spread.radiusCard))
+                .background(LifePalette.canvas, in: RoundedRectangle(cornerRadius: Spread.radiusCard))
             } else {
                 Button { showFormats = true } label: {
                     HStack(spacing: Spread.space2) {
@@ -708,14 +708,14 @@ struct TaskSheet: View {
             SpreadIcon(name: icon, size: 24)
             VStack(alignment: .leading, spacing: 2) {
                 Text(label).font(.system(.body, weight: .semibold))
-                Text(detail).font(Spread.footnote).foregroundStyle(Spread.secondary)
+                Text(detail).font(Spread.footnote).foregroundStyle(LifePalette.secondary)
             }
             Spacer(minLength: 0)
         }
-        .foregroundStyle(Spread.ink)
+        .foregroundStyle(LifePalette.ink)
         .padding(.horizontal, Spread.space4).padding(.vertical, Spread.space3)
         .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
-        .overlay(alignment: .top) { Rectangle().fill(Spread.line).frame(height: 0.5) }
+        .overlay(alignment: .top) { Rectangle().fill(LifePalette.line).frame(height: 0.5) }
     }
 
     private func label(for type: String) -> String {

@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 
 /// On-device and simulator observations are separate. These tests use the real app/bridge,
 /// not the browser demo, and preserve screenshots as XCTest attachments.
@@ -231,6 +232,89 @@ final class LifeUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Focus Timer"].waitForExistence(timeout: 10))
         capture("accessibility-focus")
         try app.performAccessibilityAudit(for: [.hitRegion, .textClipped])
+    }
+
+    func testSheetAppearanceFollowsPreference() throws {
+        startLife(ritualFixture: true, v2Audit: true)
+        app.buttons["life-more"].tap()
+        let more = app.navigationBars["More"]
+        XCTAssertTrue(more.waitForExistence(timeout: 10))
+
+        let system = app.buttons["appearance-system"]
+        system.tap()
+        let systemScreenshot = app.screenshot()
+        let systemIsLight = try sheetCanvasCount(systemScreenshot, light: true) >
+            sheetCanvasCount(systemScreenshot, light: false)
+        try assertSheetAppearance("more-system", light: systemIsLight)
+
+        for light in [false, true] {
+            let mode = light ? "light" : "dark"
+            let preference = app.buttons["appearance-" + mode]
+            revealFirstWeekControl(preference)
+            preference.tap()
+            try assertSheetAppearance("more-" + mode, light: light)
+            for (route, title, screenshot) in [
+                ("more-quick-time", "Quick Time and imports", "quick-time"),
+                ("more-focus-timer", "Focus Timer", "focus"),
+                ("spread-reminder-settings", "Daily Reminders", "reminders"),
+                ("more-week-ahead", "Week Ahead", "week-ahead"),
+                ("more-your-journey", "Your Journey", "journey"),
+            ] {
+                let entry = app.buttons[route]
+                revealFirstWeekControl(entry)
+                entry.tap()
+                let bar = app.navigationBars[title]
+                XCTAssertTrue(bar.waitForExistence(timeout: 10), title)
+                try assertSheetAppearance(screenshot + "-" + mode, light: light)
+                bar.buttons["Done"].tap()
+                waitUntilHittable(app.buttons["close-more"])
+            }
+            let profiles = app.buttons["manage-profiles"]
+            revealFirstWeekControl(profiles)
+            profiles.tap()
+            let profileBar = app.navigationBars["Profiles"]
+            XCTAssertTrue(profileBar.waitForExistence(timeout: 10))
+            try assertSheetAppearance("profiles-" + mode, light: light)
+            profileBar.buttons["Done"].tap()
+            let reopen = app.buttons["life-more"]
+            waitUntilHittable(reopen)
+            reopen.tap()
+            XCTAssertTrue(more.waitForExistence(timeout: 10))
+        }
+
+        revealFirstWeekControl(system)
+        system.tap()
+        try assertSheetAppearance("more-system-restored", light: systemIsLight)
+    }
+
+    private func assertSheetAppearance(_ name: String, light: Bool) throws {
+        let screenshot = app.screenshot()
+        capture("audit-sheet-" + name, screenshot: screenshot)
+        let expected = try sheetCanvasCount(screenshot, light: light)
+        let opposite = try sheetCanvasCount(screenshot, light: !light)
+        XCTAssertGreaterThan(expected, 200, "Expected the Life canvas in " + name)
+        XCTAssertGreaterThan(expected, opposite, "The wrong appearance is visible in " + name)
+    }
+
+    private func sheetCanvasCount(_ screenshot: XCUIScreenshot, light: Bool) throws -> Int {
+        let image = try XCTUnwrap(screenshot.image.cgImage)
+        let space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+        let width = 48
+        let height = 96
+        let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                                              bytesPerRow: width * 4, space: space,
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.interpolationQuality = .none
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let pixels = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+        let canvas = light ? (245, 240, 230) : (17, 20, 24)
+        return stride(from: 0, to: width * height * 4, by: 4).reduce(into: 0) { count, i in
+            if abs(Int(pixels[i]) - canvas.0) <= 3,
+               abs(Int(pixels[i + 1]) - canvas.1) <= 3,
+               abs(Int(pixels[i + 2]) - canvas.2) <= 3 {
+                count += 1
+            }
+        }
     }
 
     func testAuditGuideAtLargestText() throws {

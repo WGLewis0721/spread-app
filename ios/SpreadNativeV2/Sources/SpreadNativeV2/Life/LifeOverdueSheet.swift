@@ -79,7 +79,7 @@ struct LifeOverdueSheet: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(heading).font(.system(.headline, weight: .semibold))
             if let detail = detail {
-                Text(detail).font(Spread.callout).foregroundStyle(Spread.secondary)
+                Text(detail).font(Spread.callout).foregroundStyle(LifePalette.secondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

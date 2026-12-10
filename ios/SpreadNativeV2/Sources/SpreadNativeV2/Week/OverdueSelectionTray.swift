@@ -41,12 +41,12 @@ struct OverdueSelectionTray: View {
                 .accessibilityIdentifier("overdue-select-all")
             }
             if let message {
-                Label { Text(message).font(.system(.subheadline)).foregroundStyle(Spread.ink) } icon: {
+                Label { Text(message).font(.system(.subheadline)).foregroundStyle(LifePalette.ink) } icon: {
                     Image(systemName: "exclamationmark.circle").foregroundStyle(Spread.caution)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(10)
-                .background(Spread.inset, in: RoundedRectangle(cornerRadius: Spread.radiusSmall))
+                .background(LifePalette.fill, in: RoundedRectangle(cornerRadius: Spread.radiusSmall))
                 .accessibilityFocused($messageFocused)
                 .accessibilityIdentifier("overdue-message")
             }
@@ -58,7 +58,7 @@ struct OverdueSelectionTray: View {
                         Text(role.name).font(.system(.subheadline, weight: .semibold))
                         Spacer()
                         Text("\(rows.filter { $0.hatId == role.id }.count)")
-                            .font(Spread.caption).foregroundStyle(Spread.secondary)
+                            .font(Spread.caption).foregroundStyle(LifePalette.secondary)
                     }
                     ForEach(rows.filter { $0.hatId == role.id }) { item in
                         Button {
@@ -71,9 +71,9 @@ struct OverdueSelectionTray: View {
                                     .frame(width: 40, height: 44)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(item.task.text).font(.system(.subheadline))
-                                        .foregroundStyle(Spread.ink).multilineTextAlignment(.leading)
+                                        .foregroundStyle(LifePalette.ink).multilineTextAlignment(.leading)
                                     Text(PlannerDates.label(PlannerDates.date(item.day), pattern: "MMM d"))
-                                        .font(Spread.caption).foregroundStyle(Spread.secondary)
+                                        .font(Spread.caption).foregroundStyle(LifePalette.secondary)
                                 }
                                 Spacer(minLength: 0)
                             }
@@ -87,7 +87,7 @@ struct OverdueSelectionTray: View {
                     }
                 }
                 .padding(8)
-                .background(Spread.inset, in: RoundedRectangle(cornerRadius: Spread.radiusSmall))
+                .background(LifePalette.fill, in: RoundedRectangle(cornerRadius: Spread.radiusSmall))
             }
             if !selection.isEmpty {
                 Text("\(selection.count) selected · choose a day")
@@ -130,7 +130,7 @@ struct OverdueSelectionTray: View {
             }
         }
         .padding(12)
-        .background(Spread.elevated, in: RoundedRectangle(cornerRadius: Spread.radiusCard))
+        .background(LifePalette.surface, in: RoundedRectangle(cornerRadius: Spread.radiusCard))
         .onAppear { if targetDay.isEmpty { targetDay = currentDay } }
         .onChange(of: currentDay) { _, newDay in targetDay = newDay }
         .onChange(of: rows.map(\.id)) { _, ids in selection = selection.intersection(Set(ids)) }
@@ -149,7 +149,7 @@ struct OverdueSelectionTray: View {
                     Text("\(eligible.count) can move · \(blocked.count) need attention")
                         .font(.system(.headline, weight: .semibold))
                     Text("Only eligible tasks will be moved. The others remain on their original days.")
-                        .font(Spread.callout).foregroundStyle(Spread.secondary)
+                        .font(Spread.callout).foregroundStyle(LifePalette.secondary)
                     ForEach(preview) { item in
                         HStack(alignment: .top, spacing: 8) {
                             Image(systemName: item.eligible ? "checkmark.circle" : "exclamationmark.circle")
@@ -159,16 +159,16 @@ struct OverdueSelectionTray: View {
                                 Text(rows.first(where: { $0.id == item.taskId })?.task.text ?? "Task")
                                     .font(.system(.subheadline, weight: .medium))
                                 Text(item.eligible ? "Can move" : (item.error ?? "Cannot move"))
-                                    .font(Spread.caption).foregroundStyle(Spread.secondary)
+                                    .font(Spread.caption).foregroundStyle(LifePalette.secondary)
                             }
                             Spacer(minLength: 0)
                         }
                         .padding(10)
-                        .background(Spread.elevated, in: RoundedRectangle(cornerRadius: Spread.radiusSmall))
+                        .background(LifePalette.surface, in: RoundedRectangle(cornerRadius: Spread.radiusSmall))
                     }
                     if eligible.isEmpty {
                         Text("None of these tasks can move to that day.")
-                            .font(Spread.callout).foregroundStyle(Spread.secondary)
+                            .font(Spread.callout).foregroundStyle(LifePalette.secondary)
                     }
                     Button("Move \(eligible.count) eligible \(eligible.count == 1 ? "task" : "tasks")") {
                         Task { await commitPreview() }

@@ -547,11 +547,9 @@ struct SpreadChipStyle: ViewModifier {
 
 // MARK: - Sheets
 
-/// Every sheet's container: a navigation stack on the navy canvas with a matching navigation bar, the action blue as
-/// its tint, and the drag indicator. Using one container keeps New Spread, the responsibility editor, Open tasks,
-/// Profiles, More and the Task sheet looking like one product.
+/// Shared chrome for native planner sheets, including nested presentations.
 struct SpreadSheetStack<Content: View>: View {
-    var canvas: Color = Spread.canvas
+    var canvas = LifePalette.canvas
     @ViewBuilder let content: () -> Content
 
     var body: some View {
@@ -568,9 +566,9 @@ struct SpreadSheetStack<Content: View>: View {
 }
 
 extension View {
-    /// A `List` or `Form` on the navy canvas instead of the system grouped gray.
-    func spreadListSurface() -> some View {
-        scrollContentBackground(.hidden).background(Spread.canvas)
+    /// Expose the same canvas behind native List and Form sections.
+    func lifeSheetListSurface() -> some View {
+        scrollContentBackground(.hidden).background(LifePalette.canvas)
     }
 }
 

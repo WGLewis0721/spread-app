@@ -19,7 +19,6 @@ public struct SpreadLiveRoot: View {
     @State private var firstWeekActive: Bool
     @State private var dailyRitual: SpreadDailyRitual?
     @State private var ritualWeekDay: String?
-    @Environment(\.colorScheme) private var colorScheme
     @State private var firstWeekReplay = 0
     @State private var countedLaunch = false
     /// The launch What's New splash. It carries its own notes, so the sheet is built from exactly the notes that
@@ -78,7 +77,6 @@ public struct SpreadLiveRoot: View {
                 ritualWeekDay = day
                 dailyRitual = nil
             }
-            .preferredColorScheme(colorScheme)
         }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("SpreadOpenDailyRitual"))) { _ in
             openDailyRitualIfPossible()

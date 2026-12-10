@@ -17,7 +17,7 @@ on:
       journeys:
         description: Simulator test selection
         type: choice
-        options: [regression, visual-audit, v2-capture-audit, durability, first-week, accessibility, motion, daily-rituals]
+        options: [regression, visual-audit, v2-capture-audit, durability, first-week, sheet-appearance, accessibility, motion, daily-rituals]
         default: regression
       appearance:
         description: Simulator appearance
@@ -219,6 +219,8 @@ jobs:
           elif [[ "$JOURNEYS" == durability ]]; then
             tests=(testLifeDeleteThroughDetailsRestoresExactAreaWithUndo
                    testCapacityUsesRealStoreAndSurvivesRelaunch)
+          elif [[ "$JOURNEYS" == sheet-appearance ]]; then
+            tests=(testSheetAppearanceFollowsPreference)
           elif [[ "$JOURNEYS" == accessibility ]]; then
             tests=(testAuditActiveLifeControls testAuditWeeklyTimeAndTaskNotebook testAuditMoreAndFocusTimer
                    testAuditGuideAtLargestText testAuditRitualEntryScreens)

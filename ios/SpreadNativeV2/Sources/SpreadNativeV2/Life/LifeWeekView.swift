@@ -456,7 +456,7 @@ struct LifeDailyRitualSheet: View {
     }
 
     var body: some View {
-        SpreadSheetStack(canvas: LifePalette.canvas) {
+        SpreadSheetStack {
             List {
                 if loadedID != readID {
                     ProgressView("Opening your plan...")
@@ -484,7 +484,7 @@ struct LifeDailyRitualSheet: View {
                     }
                 }
             }
-            .spreadListSurface()
+            .lifeSheetListSurface()
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if loadedID == readID {
                     Button {

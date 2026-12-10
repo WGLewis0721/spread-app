@@ -47,7 +47,7 @@ struct NewSpreadSheet: View {
     }
 
     var body: some View {
-        SpreadSheetStack(canvas: LifePalette.canvas) {
+        SpreadSheetStack {
             ScrollViewReader { proxy in
                 form
                     .onChange(of: pointsToSave) { _, highlightsSave in
@@ -308,19 +308,19 @@ struct RoleSheet: View {
                             }
                         }
                         Text("\(SpreadHours.text(snapshot.remainingHours(for: role.id)))h left to place this week")
-                            .font(Spread.footnote).foregroundStyle(Spread.secondary)
+                            .font(Spread.footnote).foregroundStyle(LifePalette.secondary)
                             .accessibilityIdentifier("bank-remaining")
                     }
-                        .listRowBackground(Spread.elevated)
+                        .listRowBackground(LifePalette.surface)
                     Section("Color and symbol") {
                         PalettePanel(planner: planner, role: role)
                             .listRowInsets(EdgeInsets())
                     }
-                        .listRowBackground(Spread.elevated)
+                        .listRowBackground(LifePalette.surface)
                     Section("Placed hours") {
                         let placed = snapshot.allocations.filter { $0.roleId == role.id }.sorted { $0.day < $1.day }
                         if placed.isEmpty {
-                            Text("Not placed on any day yet.").foregroundStyle(Spread.secondary)
+                            Text("Not placed on any day yet.").foregroundStyle(LifePalette.secondary)
                         }
                         ForEach(placed) { item in
                             HStack {
@@ -336,7 +336,7 @@ struct RoleSheet: View {
                             }
                         }
                     }
-                        .listRowBackground(Spread.elevated)
+                        .listRowBackground(LifePalette.surface)
                     Section("Place hours") {
                         Picker("Day", selection: $placeDay) {
                             ForEach(0..<7, id: \.self) { position in
@@ -356,7 +356,7 @@ struct RoleSheet: View {
                         .disabled(snapshot.remainingHours(for: role.id) < placeHours || placeDay.isEmpty)
                         .accessibilityIdentifier("place-hours-button")
                     }
-                        .listRowBackground(Spread.elevated)
+                        .listRowBackground(LifePalette.surface)
                     Section("Tasks") {
                         ForEach(snapshot.tasks(for: role.id)) { task in
                             TaskRow(planner: planner, snapshot: snapshot, task: task, roleId: role.id, onOpen: { onOpenTask(task.id) })
@@ -366,16 +366,16 @@ struct RoleSheet: View {
                             await planner.send(["type": "addTask", "roleId": role.id, "text": text])
                         }
                     }
-                        .listRowBackground(Spread.elevated)
+                        .listRowBackground(LifePalette.surface)
                     Section {
                         Button("Remove Life area", role: .destructive) { confirmRemoval = true }
                         .accessibilityIdentifier("delete-role-button")
                     } footer: {
                         Text("The hours and tasks for this Life area leave every week.")
                     }
-                        .listRowBackground(Spread.elevated)
+                        .listRowBackground(LifePalette.surface)
                 }
-                    .spreadListSurface()
+                    .lifeSheetListSurface()
                 .navigationTitle("Life area")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -469,7 +469,7 @@ struct ProfilesSheet: View {
                     Text("Each profile keeps its own plan and weeks.")
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                    .listRowBackground(Spread.elevated)
+                    .listRowBackground(LifePalette.surface)
                 Section {
                     TextField("New profile name", text: $newName, prompt: Spread.fieldPrompt("New profile name"), axis: .vertical)
                         .submitLabel(.done)
@@ -495,9 +495,9 @@ struct ProfilesSheet: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                    .listRowBackground(Spread.elevated)
+                    .listRowBackground(LifePalette.surface)
             }
-                .spreadListSurface()
+                .lifeSheetListSurface()
             .navigationTitle("Profiles")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -641,7 +641,7 @@ struct MoreSheet: View {
     }
 
     var body: some View {
-        SpreadSheetStack(canvas: LifePalette.canvas) {
+        SpreadSheetStack {
             GeometryReader { geometry in
                 // Three columns on regular phones. Two columns only when a scene
                 // really narrows or Dynamic Type needs more space.

@@ -43,7 +43,7 @@ struct LifeManageSheet: View {
                     Text("Intention")
                 } footer: {
                     Text(intentionTooLong ? "Use 120 characters or fewer." : "Optional. Shown on this Life area’s card.")
-                        .foregroundStyle(intentionTooLong ? Spread.danger : Spread.secondary)
+                        .foregroundStyle(intentionTooLong ? Spread.danger : LifePalette.secondary)
                 }
                 if let snapshot = planner.snapshot,
                    let role = snapshot.roles.first(where: { $0.id == roleId }) {
@@ -107,7 +107,7 @@ struct LifeManageSheet: View {
                 }
                 if savingHours { ProgressView("Saving area hours…") }
                 if let error = planner.error { Text(error).foregroundStyle(Spread.danger) }
-            }.spreadListSurface()
+            }.lifeSheetListSurface()
             .navigationTitle("Details").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(saving || savingHours) }
@@ -219,7 +219,7 @@ struct LifeReserveSheet: View {
                         }
                     }.padding(Spread.space5)
                 }
-            }.spreadListSurface()
+            }.lifeSheetListSurface()
             .firstWeekInstruction(placementInstruction, onBack: onClose, backDisabled: planner.busy)
             .navigationTitle("Place hours").navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -309,7 +309,7 @@ struct LifePrioritySheet: View {
                     }
                 }
                 if let error = planner.error { Text(error).foregroundStyle(Spread.danger) }
-            }.spreadListSurface()
+            }.lifeSheetListSurface()
             .navigationTitle("Weekly priority").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(working) } }
         }

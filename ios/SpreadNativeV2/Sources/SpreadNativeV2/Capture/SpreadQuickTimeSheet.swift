@@ -4,6 +4,7 @@ import SwiftUI
 struct SpreadQuickTimeSheet: View {
     @ObservedObject var planner: LivePlanner
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     @AppStorage("native.focus.showNameOutsideApp") private var showNames = false
     @State private var area = ""
     @State private var session: SpreadQuickTimeSession?
@@ -28,29 +29,34 @@ struct SpreadQuickTimeSheet: View {
     private var published: SpreadCaptureDestinationSnapshot? { SpreadCaptureDestinationSnapshot.read() }
 
     var body: some View {
-        NavigationStack {
+        SpreadSheetStack {
             Form {
-                if let notice { Section { Text(notice).accessibilityAddTraits(.updatesFrequently) } }
+                if let notice {
+                    Section { Text(notice).accessibilityAddTraits(.updatesFrequently) }
+                        .listRowBackground(LifePalette.surface)
+                }
                 if let session { sessionSection(session) }
                 if !destinations.isEmpty {
                     timeSection
-                    history
+                    if !area.isEmpty { history }
                 }
                 Section("Pending captures") {
                     if !planner.captureInboxAvailable {
-                        Text("Shared capture storage is unavailable.").foregroundStyle(.secondary)
+                        Text("Shared capture storage is unavailable.").foregroundStyle(LifePalette.secondary)
                     } else if planner.pendingCaptures.isEmpty {
-                        Text("No captures waiting to be saved.").foregroundStyle(.secondary)
+                        Text("No captures waiting to be saved.").foregroundStyle(LifePalette.secondary)
                     }
                     ForEach(planner.pendingCaptures, id: \.id) { item in pendingRow(item) }
-                    Button("Retry pending captures") { perform { await reload() } }.frame(minHeight: 44)
+                    if !planner.pendingCaptures.isEmpty || !planner.captureInboxAvailable {
+                        Button("Retry pending captures") { perform { await reload() } }
+                            .frame(minHeight: Spread.minimumTarget)
+                    }
                 }
+                .listRowBackground(LifePalette.surface)
             }
             .navigationTitle("Quick Time and imports")
             .navigationBarTitleDisplayMode(.inline)
-            .scrollContentBackground(.hidden)
-            .background(LifePalette.canvas)
-            .tint(Spread.accent)
+            .lifeSheetListSurface()
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.frame(minHeight: 44) } }
             .disabled(acting)
         }
@@ -93,13 +99,9 @@ struct SpreadQuickTimeSheet: View {
                     .accessibilityIdentifier("quick-time-actual-total")
                 timeValue(balance < 0 ? "Over budget" : "Left to spend", seconds: balance)
                 timeValue(toPlace < 0 ? "Placed over budget" : "Left to place", seconds: toPlace)
-                ForEach([15, 30, 60], id: \.self) { minutes in
-                    Button("Log \(minutes) minutes") { log(minutes, in: destination) }
-                        .frame(minHeight: 44)
-                        .accessibilityIdentifier("quick-time-log-\(minutes)")
-                }
+                logControls(destination)
                 if session == nil {
-                    Button("Start tracking") {
+                    Button {
                         perform {
                             guard let published else { return }
                             let store = SpreadQuickTimeSessionStore(inbox: try SpreadCaptureDestinationSnapshot.inbox())
@@ -108,10 +110,39 @@ struct SpreadQuickTimeSheet: View {
                             await SpreadQuickTimeActivities.update(started, context: published, start: true)
                             SpreadQuickTime.refresh()
                         }
-                    }.frame(minHeight: 44).accessibilityIdentifier("quick-time-start")
+                    } label: {
+                        Label("Start tracking", systemImage: "play.fill")
+                            .frame(maxWidth: .infinity, minHeight: Spread.minimumTarget)
+                    }
+                    .buttonStyle(SpreadRefinedControlStyle(prominent: true))
+                    .listRowSeparator(.hidden)
+                    .accessibilityIdentifier("quick-time-start")
                 }
             }
         }
+        .listRowBackground(LifePalette.surface)
+    }
+
+    private func logControls(_ destination: SpreadCaptureDestinationSnapshot.Destination) -> some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: Spread.space2))
+            : AnyLayout(HStackLayout(spacing: Spread.space2))
+        return VStack(alignment: .leading, spacing: Spread.space2) {
+            Text("Log time").font(.subheadline.weight(.semibold)).foregroundStyle(LifePalette.ink)
+            layout {
+                ForEach([15, 30, 60], id: \.self) { minutes in
+                    Button { log(minutes, in: destination) } label: {
+                        Text("\(minutes) min")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: Spread.minimumTarget)
+                    }
+                    .buttonStyle(SpreadRefinedControlStyle(usesLifePalette: true))
+                    .accessibilityLabel("Log \(minutes) minutes")
+                    .accessibilityIdentifier("quick-time-log-\(minutes)")
+                }
+            }
+        }
+        .padding(.vertical, Spread.space1)
     }
 
     private func timeValue(_ title: String, seconds: Int) -> some View {
@@ -140,7 +171,7 @@ struct SpreadQuickTimeSheet: View {
                     }
                 }.frame(minHeight: 44)
             }
-            if !area.isEmpty, entries.isEmpty { Text("No time logged yet.").foregroundStyle(.secondary) }
+            if !area.isEmpty, entries.isEmpty { Text("No time logged yet.").foregroundStyle(LifePalette.secondary) }
             ForEach(entries) { entry in
                 Button { editing = entry } label: {
                     let label = PlannerDates.label(PlannerDates.date(entry.day), pattern: "MMM d, yyyy")
@@ -148,6 +179,7 @@ struct SpreadQuickTimeSheet: View {
                 }.accessibilityHint("Edit logged time")
             }
         }
+        .listRowBackground(LifePalette.surface)
     }
 
     private func sessionSection(_ session: SpreadQuickTimeSession) -> some View {
@@ -160,7 +192,7 @@ struct SpreadQuickTimeSheet: View {
             switch session.phase {
             case .running: sessionButton("Pause", .pause, session: session)
             case .paused: sessionButton("Resume", .resume, session: session)
-            case .pending: Text("Time captured. Waiting for the planner to confirm the save.").foregroundStyle(.secondary)
+            case .pending: Text("Time captured. Waiting for the planner to confirm the save.").foregroundStyle(LifePalette.secondary)
             case .review:
                 Text("The device clock changed. You can save previously verified time or discard the session.")
                 sessionButton("Save verified time", .saveClosed, session: session)
@@ -168,6 +200,7 @@ struct SpreadQuickTimeSheet: View {
             if session.phase == .paused || session.phase == .running { sessionButton("Save time", .save, session: session) }
             if session.phase != .pending { sessionButton("Discard session", .discard, session: session) }
         }
+        .listRowBackground(LifePalette.surface)
     }
 
     private func pendingRow(_ item: SpreadPendingCapture) -> some View {
@@ -262,15 +295,16 @@ private struct TimeCorrectionSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
+        SpreadSheetStack {
             Form {
                 LabeledContent("Day", value: row.day)
+                    .listRowBackground(LifePalette.surface)
                 TextField("Actual seconds", text: $seconds)
-                    .keyboardType(.numberPad).frame(minHeight: 44)
-                if failed { Text("The correction couldn’t be confirmed. Check the entry or retry.") }
+                    .keyboardType(.numberPad).frame(minHeight: Spread.minimumTarget)
+                    .listRowBackground(LifePalette.surface)
+                if failed { Text("The correction couldn’t be confirmed. Check the entry or retry.").listRowBackground(LifePalette.surface) }
             }
-            .scrollContentBackground(.hidden)
-            .background(LifePalette.canvas)
+            .lifeSheetListSurface()
             .navigationTitle("Edit actual time")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

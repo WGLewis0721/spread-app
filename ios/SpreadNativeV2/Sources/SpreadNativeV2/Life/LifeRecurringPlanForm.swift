@@ -167,14 +167,14 @@ struct LifeRecurringPlanForm: View {
                     Label("Set this week's weekly hours in Life first. A new schedule uses that total.",
                           systemImage: "info.circle")
                         .font(.subheadline)
-                        .foregroundStyle(Spread.secondary)
+                        .foregroundStyle(LifePalette.secondary)
                 }
             }
             if let preset = initialPreset, preset.roleId == roleId, editingPlanId == nil {
                 Section {
                     Text("Pre-filled from this week. Change anything before you confirm.")
                         .font(.subheadline)
-                        .foregroundStyle(Spread.secondary)
+                        .foregroundStyle(LifePalette.secondary)
                 }
             }
             Section {
@@ -202,7 +202,7 @@ struct LifeRecurringPlanForm: View {
                         Text("Starts")
                         Spacer()
                         Text(PlannerDates.label(PlannerDates.date(selectedRule!.startWeek), pattern: "MMM d, yyyy"))
-                            .foregroundStyle(Spread.secondary)
+                            .foregroundStyle(LifePalette.secondary)
                     }
                 }
                 Toggle("End on a date", isOn: $hasEnd)
@@ -232,8 +232,8 @@ struct LifeRecurringPlanForm: View {
                             Text(String(day.name.prefix(3)))
                                 .font(.subheadline.weight(.semibold))
                                 .frame(maxWidth: .infinity, minHeight: 44)
-                                .foregroundStyle(selected ? Spread.onAccent : Spread.ink)
-                                .background(selected ? Spread.accent : Spread.canvas,
+                                .foregroundStyle(selected ? Spread.onAccent : LifePalette.ink)
+                                .background(selected ? Spread.accent : LifePalette.canvas,
                                             in: RoundedRectangle(cornerRadius: Spread.radiusSmall, style: .continuous))
                                 .overlay(RoundedRectangle(cornerRadius: Spread.radiusSmall, style: .continuous)
                                     .strokeBorder(Spread.accent.opacity(selected ? 1 : 0.24), lineWidth: 1))
@@ -252,7 +252,7 @@ struct LifeRecurringPlanForm: View {
                         }
                     }.joined(separator: " · "))
                         .font(.subheadline)
-                        .foregroundStyle(Spread.secondary)
+                        .foregroundStyle(LifePalette.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     DisclosureGroup("Adjust day hours", isExpanded: $dayHoursExpanded) {
                         ForEach(Self.weekdays) { day in
@@ -328,10 +328,10 @@ struct LifeRecurringPlanForm: View {
                         if let managed = preview.managedFromWeek, managed < preview.startWeek {
                             Text("The selected Life area will have 0h in earlier unplanned weeks from " +
                                  PlannerDates.label(PlannerDates.date(managed), pattern: "MMM d") + ".")
-                                .font(.caption).foregroundStyle(Spread.secondary)
+                                .font(.caption).foregroundStyle(LifePalette.secondary)
                         }
                         Text("Existing tasks and day placements will not be duplicated.")
-                            .font(.caption).foregroundStyle(Spread.secondary)
+                            .font(.caption).foregroundStyle(LifePalette.secondary)
                     } else {
                         Label(preview.reason ?? "This schedule cannot be applied.",
                               systemImage: "exclamationmark.circle")
@@ -340,7 +340,7 @@ struct LifeRecurringPlanForm: View {
                 }
             }
         }
-        .spreadListSurface()
+        .lifeSheetListSurface()
         .safeAreaInset(edge: .bottom, spacing: 0) {
             Button {
                 Task {
@@ -357,7 +357,7 @@ struct LifeRecurringPlanForm: View {
             .accessibilityIdentifier("plan-ahead-repeat-primary")
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
-            .background(Spread.canvas)
+            .background(LifePalette.canvas)
         }
         .onAppear {
             if roleId.isEmpty { roleId = snapshot.roles.first?.id ?? "" }

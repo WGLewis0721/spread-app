@@ -28,12 +28,33 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
 
         window = UIWindow(windowScene: windowScene)
+        applyAppearance()
+        NotificationCenter.default.addObserver(self, selector: #selector(appearanceDefaultsChanged),
+                                               name: UserDefaults.didChangeNotification, object: nil)
         // The obsolete debug fixture preview was removed; both Debug and Release launch the real native host.
         window?.rootViewController = SpreadContainerViewController()
         window?.makeKeyAndVisible()
 
         SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)
         for context in connectionOptions.urlContexts { handleWidgetURL(context.url) }
+    }
+
+    @objc nonisolated private func appearanceDefaultsChanged() {
+        Task { @MainActor [weak self] in self?.applyAppearance() }
+    }
+
+    private func applyAppearance() {
+        guard let window else { return }
+        let style: UIUserInterfaceStyle
+        switch UserDefaults.standard.string(forKey: Spread.appearancePreferenceKey) {
+        case "light": style = .light
+        case "dark": style = .dark
+        default: style = .unspecified
+        }
+        // The window also supplies traits to presentation controllers for sheets and covers.
+        if window.overrideUserInterfaceStyle != style {
+            window.overrideUserInterfaceStyle = style
+        }
     }
 
     private func handleWidgetURL(_ url: URL) {
