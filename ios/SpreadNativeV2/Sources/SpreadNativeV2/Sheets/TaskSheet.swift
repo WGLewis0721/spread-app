@@ -501,6 +501,7 @@ struct TaskSheet: View {
             update(current)
         }))
         .frame(minHeight: 240)
+        .lifeSurface()
     }
 
     private func notesEditor(_ block: NativeContentBlock) -> some View {

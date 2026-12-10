@@ -130,10 +130,11 @@ final class LifeUITests: XCTestCase {
         let task = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Share the proposal")).firstMatch
         XCTAssertTrue(task.waitForExistence(timeout: 10))
         XCTAssertTrue(app.windows.firstMatch.frame.contains(task.frame))
-        // Tap the visible title. XCTest's default hit point can resolve to the separate row actions.
+        // Tap the title in the visible row, between its completion and priority buttons.
         task.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.3)).tap()
-        let noteEditor = app.descendants(matching: .any).matching(identifier: "content-notes").firstMatch
+        let noteEditor = app.textViews["life-rich-notes"]
         XCTAssertTrue(noteEditor.waitForExistence(timeout: 10))
+        XCTAssertTrue((noteEditor.value as? String)?.contains("Send the draft before the review.") == true)
         capture("audit-v2-baseline-notes")
         let done = app.buttons["task-sheet-done"]
         waitUntilHittable(done)
