@@ -551,6 +551,8 @@ struct SpreadChipStyle: ViewModifier {
 struct SpreadSheetStack<Content: View>: View {
     var canvas = LifePalette.canvas
     @ViewBuilder let content: () -> Content
+    @Environment(\.colorScheme) private var colorScheme
+    @AppStorage(Spread.appearancePreferenceKey) private var appearance: SpreadAppearance = .system
 
     var body: some View {
         NavigationStack {
@@ -558,6 +560,7 @@ struct SpreadSheetStack<Content: View>: View {
                 .background(canvas.ignoresSafeArea())
                 .toolbarBackground(canvas, for: .navigationBar)
                 .toolbarBackground(.visible, for: .navigationBar)
+                .toolbarColorScheme(appearance.scheme ?? colorScheme, for: .navigationBar)
         }
         .tint(Spread.accent)
         .presentationBackground(canvas)

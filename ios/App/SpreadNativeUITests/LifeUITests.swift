@@ -252,7 +252,7 @@ final class LifeUITests: XCTestCase {
             let preference = app.buttons["appearance-" + mode]
             revealFirstWeekControl(preference)
             preference.tap()
-            try assertSheetAppearance("more-" + mode, light: light)
+            try assertSheetAppearance("more-" + mode, light: light, titleBar: more)
             for (route, title, screenshot) in [
                 ("more-quick-time", "Quick Time and imports", "quick-time"),
                 ("more-focus-timer", "Focus Timer", "focus"),
@@ -284,36 +284,48 @@ final class LifeUITests: XCTestCase {
 
         revealFirstWeekControl(system)
         system.tap()
-        try assertSheetAppearance("more-system-restored", light: systemIsLight)
+        try assertSheetAppearance("more-system-restored", light: systemIsLight, titleBar: more)
     }
 
-    private func assertSheetAppearance(_ name: String, light: Bool) throws {
+    private func assertSheetAppearance(_ name: String, light: Bool, titleBar: XCUIElement? = nil) throws {
         let screenshot = app.screenshot()
         capture("audit-sheet-" + name, screenshot: screenshot)
         let expected = try sheetCanvasCount(screenshot, light: light)
         let opposite = try sheetCanvasCount(screenshot, light: !light)
         XCTAssertGreaterThan(expected, 200, "Expected the Life canvas in " + name)
         XCTAssertGreaterThan(expected, opposite, "The wrong appearance is visible in " + name)
+        if let titleBar {
+            let image = try XCTUnwrap(screenshot.image.cgImage)
+            let scale = CGFloat(image.width) / app.frame.width
+            let bar = titleBar.frame
+            let title = CGRect(x: (bar.midX - 38) * scale, y: bar.minY * scale,
+                               width: 76 * scale, height: bar.height * scale)
+            let crop = try XCTUnwrap(image.cropping(to: title.integral))
+            let ink = try pixelCount(crop, width: 76, height: 44) { red, green, blue in
+                light ? max(red, green, blue) < 75 : min(red, green, blue) > 205
+            }
+            XCTAssertGreaterThan(ink, 12, "Expected readable title text in " + name)
+        }
     }
 
     private func sheetCanvasCount(_ screenshot: XCUIScreenshot, light: Bool) throws -> Int {
         let image = try XCTUnwrap(screenshot.image.cgImage)
+        let canvas = light ? (245, 240, 230) : (17, 20, 24)
+        return try pixelCount(image, width: 48, height: 96) { red, green, blue in
+            abs(red - canvas.0) <= 3 && abs(green - canvas.1) <= 3 && abs(blue - canvas.2) <= 3
+        }
+    }
+
+    private func pixelCount(_ image: CGImage, width: Int, height: Int, matches: (Int, Int, Int) -> Bool) throws -> Int {
         let space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
-        let width = 48
-        let height = 96
         let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
                                               bytesPerRow: width * 4, space: space,
                                               bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         context.interpolationQuality = .none
         context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
         let pixels = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
-        let canvas = light ? (245, 240, 230) : (17, 20, 24)
         return stride(from: 0, to: width * height * 4, by: 4).reduce(into: 0) { count, i in
-            if abs(Int(pixels[i]) - canvas.0) <= 3,
-               abs(Int(pixels[i + 1]) - canvas.1) <= 3,
-               abs(Int(pixels[i + 2]) - canvas.2) <= 3 {
-                count += 1
-            }
+            if matches(Int(pixels[i]), Int(pixels[i + 1]), Int(pixels[i + 2])) { count += 1 }
         }
     }
 
