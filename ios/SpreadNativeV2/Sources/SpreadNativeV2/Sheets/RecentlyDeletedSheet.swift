@@ -19,14 +19,14 @@ struct RecentlyDeletedSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     Text("Tasks can be recovered for 30 days. Restored tasks return to To place in their original Life area and week.")
-                        .font(Spread.callout).foregroundStyle(Spread.secondary)
+                        .font(Spread.callout).foregroundStyle(LifePalette.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     if !loaded {
                         ProgressView().frame(maxWidth: .infinity, minHeight: 100)
                     } else if loadFailed {
                         VStack(spacing: 10) {
                             Text("Recently Deleted could not be read. Nothing was removed.")
-                                .font(Spread.callout).foregroundStyle(Spread.secondary)
+                                .font(Spread.callout).foregroundStyle(LifePalette.secondary)
                                 .multilineTextAlignment(.center)
                             Button("Try again") { Task { await reload() } }
                                 .frame(minHeight: Spread.minimumTarget)
@@ -40,7 +40,7 @@ struct RecentlyDeletedSheet: View {
                     } else {
                         HStack {
                             Text("\(rows.count) \(rows.count == 1 ? "task" : "tasks")")
-                                .font(Spread.caption).foregroundStyle(Spread.secondary)
+                                .font(Spread.caption).foregroundStyle(LifePalette.secondary)
                             Spacer()
                             // While selecting, the control that leaves selection mode is Cancel, not a second Done.
                             Button(selecting ? "Cancel" : "Select") {
@@ -56,7 +56,7 @@ struct RecentlyDeletedSheet: View {
                                 if row.id != rows.last?.id { Divider().padding(.leading, Spread.space3) }
                             }
                         }
-                        .background(Spread.elevated, in: RoundedRectangle(cornerRadius: Spread.radiusCard))
+                        .background(LifePalette.surface, in: RoundedRectangle(cornerRadius: Spread.radiusCard))
                         if selecting {
                             Button(selected.count == rows.count ? "Deselect all" : "Select all") {
                                 if selected.count == rows.count { selected.removeAll() }
@@ -137,9 +137,9 @@ struct RecentlyDeletedSheet: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(row.task.text.isEmpty ? "Untitled task" : row.task.text)
                     .font(.system(.subheadline, weight: .medium))
-                    .foregroundStyle(Spread.ink).lineLimit(3)
+                    .foregroundStyle(LifePalette.ink).lineLimit(3)
                 Text("\(roleName) · Week of \(PlannerDates.label(PlannerDates.date(row.weekKey), pattern: "MMM d")) · \(daysLeftText(remain))")
-                    .font(Spread.caption).foregroundStyle(Spread.secondary)
+                    .font(Spread.caption).foregroundStyle(LifePalette.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if !selecting {

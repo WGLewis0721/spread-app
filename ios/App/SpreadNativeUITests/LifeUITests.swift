@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 
 /// On-device and simulator observations are separate. These tests use the real app/bridge,
 /// not the browser demo, and preserve screenshots as XCTest attachments.
@@ -127,10 +128,13 @@ final class LifeUITests: XCTestCase {
         taskList.tap()
 
         let task = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Share the proposal")).firstMatch
-        waitUntilHittable(task)
-        task.tap()
-        let noteEditor = app.descendants(matching: .any).matching(identifier: "content-notes").firstMatch
+        XCTAssertTrue(task.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.windows.firstMatch.frame.contains(task.frame))
+        // Tap the title in the visible row, between its completion and priority buttons.
+        task.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.3)).tap()
+        let noteEditor = app.textViews["life-rich-notes"]
         XCTAssertTrue(noteEditor.waitForExistence(timeout: 10))
+        XCTAssertTrue((noteEditor.value as? String)?.contains("Send the draft before the review.") == true)
         capture("audit-v2-baseline-notes")
         let done = app.buttons["task-sheet-done"]
         waitUntilHittable(done)
@@ -139,9 +143,9 @@ final class LifeUITests: XCTestCase {
         waitUntilHittable(taskList)
         if taskList.value as? String == "Open" { taskList.tap() }
         let focus = app.buttons["life-focus-timer"]
-        for _ in 0..<3 where !focus.isHittable { app.swipeUp() }
-        waitUntilHittable(focus)
-        focus.tap()
+        XCTAssertTrue(focus.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.windows.firstMatch.frame.contains(focus.frame))
+        focus.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertTrue(app.buttons["focus-start"].waitForExistence(timeout: 10))
         capture("audit-v2-baseline-focus")
     }
@@ -231,6 +235,101 @@ final class LifeUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Focus Timer"].waitForExistence(timeout: 10))
         capture("accessibility-focus")
         try app.performAccessibilityAudit(for: [.hitRegion, .textClipped])
+    }
+
+    func testSheetAppearanceFollowsPreference() throws {
+        startLife(ritualFixture: true, v2Audit: true)
+        app.buttons["life-more"].tap()
+        let more = app.navigationBars["More"]
+        XCTAssertTrue(more.waitForExistence(timeout: 10))
+
+        let system = app.buttons["appearance-system"]
+        system.tap()
+        let systemScreenshot = app.screenshot()
+        let systemIsLight = try sheetCanvasCount(systemScreenshot, light: true) >
+            sheetCanvasCount(systemScreenshot, light: false)
+        try assertSheetAppearance("more-system", light: systemIsLight)
+
+        for light in [false, true] {
+            let mode = light ? "light" : "dark"
+            let preference = app.buttons["appearance-" + mode]
+            revealFirstWeekControl(preference)
+            preference.tap()
+            try assertSheetAppearance("more-" + mode, light: light, titleBar: more)
+            for (route, title, screenshot) in [
+                ("more-quick-time", "Quick Time and imports", "quick-time"),
+                ("more-focus-timer", "Focus Timer", "focus"),
+                ("spread-reminder-settings", "Daily Reminders", "reminders"),
+                ("more-week-ahead", "Week Ahead", "week-ahead"),
+                ("more-your-journey", "Your Journey", "journey"),
+            ] {
+                let entry = app.buttons[route]
+                revealFirstWeekControl(entry)
+                entry.tap()
+                let bar = app.navigationBars[title]
+                XCTAssertTrue(bar.waitForExistence(timeout: 10), title)
+                try assertSheetAppearance(screenshot + "-" + mode, light: light)
+                bar.buttons["Done"].tap()
+                waitUntilHittable(app.buttons["close-more"])
+            }
+            let profiles = app.buttons["manage-profiles"]
+            revealFirstWeekControl(profiles)
+            profiles.tap()
+            let profileBar = app.navigationBars["Profiles"]
+            XCTAssertTrue(profileBar.waitForExistence(timeout: 10))
+            try assertSheetAppearance("profiles-" + mode, light: light)
+            profileBar.buttons["Done"].tap()
+            let reopen = app.buttons["life-more"]
+            waitUntilHittable(reopen)
+            reopen.tap()
+            XCTAssertTrue(more.waitForExistence(timeout: 10))
+        }
+
+        revealFirstWeekControl(system)
+        system.tap()
+        try assertSheetAppearance("more-system-restored", light: systemIsLight, titleBar: more)
+    }
+
+    private func assertSheetAppearance(_ name: String, light: Bool, titleBar: XCUIElement? = nil) throws {
+        let screenshot = app.screenshot()
+        capture("audit-sheet-" + name, screenshot: screenshot)
+        let expected = try sheetCanvasCount(screenshot, light: light)
+        let opposite = try sheetCanvasCount(screenshot, light: !light)
+        XCTAssertGreaterThan(expected, 200, "Expected the Life canvas in " + name)
+        XCTAssertGreaterThan(expected, opposite, "The wrong appearance is visible in " + name)
+        if let titleBar {
+            let image = try XCTUnwrap(screenshot.image.cgImage)
+            let scale = CGFloat(image.width) / app.frame.width
+            let bar = titleBar.frame
+            let title = CGRect(x: (bar.midX - 38) * scale, y: bar.minY * scale,
+                               width: 76 * scale, height: bar.height * scale)
+            let crop = try XCTUnwrap(image.cropping(to: title.integral))
+            let ink = try pixelCount(crop, width: 76, height: 44) { red, green, blue in
+                light ? max(red, green, blue) < 75 : min(red, green, blue) > 205
+            }
+            XCTAssertGreaterThan(ink, 12, "Expected readable title text in " + name)
+        }
+    }
+
+    private func sheetCanvasCount(_ screenshot: XCUIScreenshot, light: Bool) throws -> Int {
+        let image = try XCTUnwrap(screenshot.image.cgImage)
+        let canvas = light ? (245, 240, 230) : (17, 20, 24)
+        return try pixelCount(image, width: 48, height: 96) { red, green, blue in
+            abs(red - canvas.0) <= 3 && abs(green - canvas.1) <= 3 && abs(blue - canvas.2) <= 3
+        }
+    }
+
+    private func pixelCount(_ image: CGImage, width: Int, height: Int, matches: (Int, Int, Int) -> Bool) throws -> Int {
+        let space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+        let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                                              bytesPerRow: width * 4, space: space,
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.interpolationQuality = .none
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let pixels = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+        return stride(from: 0, to: width * height * 4, by: 4).reduce(into: 0) { count, i in
+            if matches(Int(pixels[i]), Int(pixels[i + 1]), Int(pixels[i + 2])) { count += 1 }
+        }
     }
 
     func testAuditGuideAtLargestText() throws {

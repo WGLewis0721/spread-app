@@ -194,7 +194,7 @@ struct PalettePanel: View {
                         Task { await planner.send(["type": "setRoleColor", "roleId": role.id, "color": color], completionHaptic: false) }
                     } label: {
                         Circle().fill(Color(hex: color)).frame(width: 28, height: 28)
-                            .overlay(Circle().stroke(Spread.ink, lineWidth: role.color.lowercased() == color.lowercased() ? 2 : 0).padding(-4))
+                            .overlay(Circle().stroke(LifePalette.ink, lineWidth: role.color.lowercased() == color.lowercased() ? 2 : 0).padding(-4))
                             .frame(width: 44, height: 44)
                             .contentShape(Rectangle())
                     }
@@ -204,7 +204,7 @@ struct PalettePanel: View {
                 }
             }
             Text("Symbol" + (role.category == "custom" ? "" : " · \(Self.categories.first { $0.id == role.category }?.label ?? "")"))
-                .font(Spread.footnote).foregroundStyle(Spread.secondary)
+                .font(Spread.footnote).foregroundStyle(LifePalette.secondary)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 5), spacing: 6) {
                 ForEach(Self.categories, id: \.id) { item in
                     let selected = role.category == item.id
@@ -213,7 +213,7 @@ struct PalettePanel: View {
                     } label: {
                         RoleBadge(category: item.id, color: role.color, size: 32)
                             .frame(width: 44, height: 44)
-                            .overlay(Circle().stroke(Spread.ink, lineWidth: selected ? 2 : 0).frame(width: 40, height: 40))
+                            .overlay(Circle().stroke(LifePalette.ink, lineWidth: selected ? 2 : 0).frame(width: 40, height: 40))
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -275,13 +275,13 @@ struct TaskRow: View {
                     Text(task.text.isEmpty ? "Untitled task" : task.text)
                         .font(.system(.body))
                         .strikethrough(task.done)
-                        .foregroundStyle(task.done ? Spread.secondary : Spread.ink)
+                        .foregroundStyle(task.done ? LifePalette.secondary : LifePalette.ink)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
                     Spacer(minLength: 4)
                     if let dayISO, !isToday {
                         Text(PlannerDates.label(PlannerDates.date(dayISO), pattern: "EEE"))
-                            .font(.system(.caption, weight: .semibold)).foregroundStyle(Spread.secondary)
+                            .font(.system(.caption, weight: .semibold)).foregroundStyle(LifePalette.secondary)
                     }
                     SpreadIcon(name: "lucide-chevron-right", size: 16).font(.system(.footnote)).foregroundStyle(Spread.tertiary)
                 }
@@ -307,7 +307,7 @@ struct TaskRow: View {
         }
         .padding(.leading, 12)
         .animation(reduceMotion ? nil : SpreadTactile.snap, value: task.done)
-        .overlay(alignment: .top) { Rectangle().fill(Spread.line).frame(height: 0.5).padding(.leading, 56) }
+        .overlay(alignment: .top) { Rectangle().fill(LifePalette.line).frame(height: 0.5).padding(.leading, 56) }
     }
 }
 
@@ -329,7 +329,7 @@ struct AddTaskRow: View {
         VStack(alignment: .leading, spacing: 0) {
         if typeSize.isAccessibilitySize {
             Text(placeholder)
-                .font(.system(.body)).foregroundStyle(Spread.secondary)
+                .font(.system(.body)).foregroundStyle(LifePalette.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.leading, 56).padding(.top, 12)
                 .accessibilityHidden(true)
@@ -359,7 +359,7 @@ struct AddTaskRow: View {
         }
         }
         .padding(.leading, 12)
-        .overlay(alignment: .top) { Rectangle().fill(Spread.line).frame(height: 0.5).padding(.leading, 56) }
+        .overlay(alignment: .top) { Rectangle().fill(LifePalette.line).frame(height: 0.5).padding(.leading, 56) }
     }
 
     private func submit() {

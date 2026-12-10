@@ -9,14 +9,16 @@ const recurrence = get(root + "Life/LifeRecurringPlanForm.swift");
 const focus = get(root + "Focus/SpreadFocusTimerSheet.swift");
 const engagement = get(root + "Life/LifeEngagementSheets.swift");
 const backup = get(root + "Sheets/BackupRestoreSheet.swift");
+const theme = get(root + "Theme/SpreadTheme.swift");
 
 test("More destinations use Life neutrals on their sheets and nested surfaces", () => {
   const weekAhead = engagement.slice(engagement.indexOf("struct LifeWeekAheadSheet"), engagement.indexOf("private struct RitualAreaHeader"));
   const journey = engagement.slice(engagement.indexOf("struct LifeJourneySheet"));
   const timer = focus.slice(0, focus.indexOf("struct SpreadReminderSettingsSheet"));
 
+  assert.match(theme, /struct SpreadSheetStack[^\n]*\n\s*var canvas = LifePalette\.canvas/);
   for (const [name, sheet] of Object.entries({ weekAhead, journey, timer, backup })) {
-    assert.match(sheet, /SpreadSheetStack\(canvas: LifePalette\.canvas\)/, name);
+    assert.match(sheet, /SpreadSheetStack(?:\(canvas: LifePalette\.canvas\))? \{/, name);
     assert.doesNotMatch(sheet, /Spread\.(canvas|elevated|inset|secondary|ink|line|fill)\b/, name);
     assert.doesNotMatch(sheet, /\.spreadListSurface\(\)/, name);
     for (const card of sheet.matchAll(/\.spreadCard\(([^)]*)\)/g)) {

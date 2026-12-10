@@ -456,7 +456,7 @@ struct LifeDailyRitualSheet: View {
     }
 
     var body: some View {
-        SpreadSheetStack(canvas: LifePalette.canvas) {
+        SpreadSheetStack {
             List {
                 if loadedID != readID {
                     ProgressView("Opening your plan...")
@@ -469,22 +469,25 @@ struct LifeDailyRitualSheet: View {
                                 separatesCalendarEvents: ritual == .evening)
                     } else {
                         Section("Today") { Text("Today's plan could not be opened.") }
+                        .listRowBackground(LifePalette.surface)
                     }
                     if ritual == .evening {
                         if let tomorrowPlan {
                             dayPlan(tomorrowPlan, day: tomorrow, heading: "Tomorrow")
                         } else {
                             Section("Tomorrow") { Text("Tomorrow's plan could not be opened.") }
+                            .listRowBackground(LifePalette.surface)
                         }
                     }
                     if todayPlan == nil || (ritual == .evening && tomorrowPlan == nil) {
                         Section {
                             Button("Retry") { retry += 1 }
                         }
+                        .listRowBackground(LifePalette.surface)
                     }
                 }
             }
-            .spreadListSurface()
+            .lifeSheetListSurface()
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if loadedID == readID {
                     Button {
@@ -534,17 +537,20 @@ struct LifeDailyRitualSheet: View {
                 Text("\(tasks.filter(\.done).count) of \(tasks.count) planned tasks completed")
             }
         }
+        .listRowBackground(LifePalette.surface)
         if !events.isEmpty {
             Section("Calendar events today") {
                 Text("\(events.filter(\.done).count) of \(events.count) calendar events completed")
                 ForEach(events, content: taskStatus)
             }
+            .listRowBackground(LifePalette.surface)
         }
         let unplaced = snapshot.tasks.filter { $0.calendarImport == true && $0.allocationId == nil }
         if !unplaced.isEmpty {
             Section("Unplaced calendar imports this week") {
                 ForEach(unplaced, content: taskStatus)
             }
+            .listRowBackground(LifePalette.surface)
         }
     }
 
@@ -555,6 +561,7 @@ struct LifeDailyRitualSheet: View {
             Section(heading) {
                 Text(roles.isEmpty ? "No hours planned." : PlannerDates.label(PlannerDates.date(day), pattern: "EEEE, MMMM d"))
             }
+            .listRowBackground(LifePalette.surface)
         } else if roles.isEmpty {
             Text("No hours are planned for today.")
         }
@@ -566,6 +573,7 @@ struct LifeDailyRitualSheet: View {
                 let tasks = LifeCalendarRules.dailyTasks(snapshot, day: day, roleId: role.id)
                 ForEach(tasks.filter { !separatesCalendarEvents || $0.calendarImport != true }, content: taskStatus)
             }
+            .listRowBackground(LifePalette.surface)
         }
     }
 

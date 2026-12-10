@@ -96,7 +96,6 @@ struct LifeRoot: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.colorScheme) private var colorScheme
 
     private var plannerSurface: some View {
         GeometryReader { geometry in
@@ -285,14 +284,11 @@ struct LifeRoot: View {
             if let snapshot = planner.snapshot, let profileId = planner.state?.envelope.profileId {
                 SpreadFocusTimerSheet(timer: focusTimer, profileId: profileId,
                                       roles: snapshot.roles, preferredRoleId: preferredFocusRoleId)
-                    .preferredColorScheme(colorScheme)
             }
         }
         .sheet(isPresented: $showPlanAhead) {
             if let snapshot = planner.snapshot {
                 LifePlanAheadSheet(planner: planner, snapshot: snapshot)
-                    // Sheets are separate presentations: match Life’s resolved system/app appearance.
-                    .preferredColorScheme(colorScheme)
             }
         }
         .sheet(item: $localSheet, content: sheetContent)
@@ -1497,11 +1493,13 @@ private struct LifeGestureHelp: View {
                     Text("Choose an area. Turn right to add time. Turn left to return it.")
                     Text("Tap the center number to pause and separate Life areas.")
                 }
+                .listRowBackground(LifePalette.surface)
                 Section("Feedback") {
                     Toggle("Touch feedback", isOn: $touchFeedback)
                     Button("Show tips again") { showTips = true }
                 }
-            }.spreadListSurface()
+                .listRowBackground(LifePalette.surface)
+            }.lifeSheetListSurface()
             .navigationTitle("Gesture help")
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }.presentationDetents([.medium, .large])

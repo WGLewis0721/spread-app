@@ -410,7 +410,7 @@ struct LifeWeekAheadSheet: View {
     }
 
     var body: some View {
-        SpreadSheetStack(canvas: LifePalette.canvas) {
+        SpreadSheetStack {
             Group {
                 if let snapshot {
                     ScrollView {
@@ -954,7 +954,7 @@ struct LifeJourneySheet: View {
     private var maxWeek: Double { history.map(\.placedHours).max() ?? 0 }
 
     var body: some View {
-        SpreadSheetStack(canvas: LifePalette.canvas) {
+        SpreadSheetStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: Spread.space6) {
                     if history.isEmpty {

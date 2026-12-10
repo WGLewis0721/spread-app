@@ -14,7 +14,7 @@ struct LifeNotesEditor: UIViewRepresentable {
         let view = LifeTextView()
         view.font = .preferredFont(forTextStyle: .body)
         view.adjustsFontForContentSizeCategory = true
-        view.backgroundColor = .secondarySystemBackground
+        view.backgroundColor = .clear
         view.accessibilityLabel = "Notes. Start with 1., I., or A. for an outline."
         view.accessibilityIdentifier = "life-rich-notes"
         view.delegate = context.coordinator

@@ -24,15 +24,15 @@ struct WhatsNewSheet: View {
                             .font(.system(.title, weight: .medium))
                             .foregroundStyle(Spread.accent)
                             .frame(minWidth: 54, minHeight: 54)
-                            .background(Spread.inset, in: RoundedRectangle(cornerRadius: Spread.radiusRow))
+                            .background(LifePalette.fill, in: RoundedRectangle(cornerRadius: Spread.radiusRow))
                             .accessibilityHidden(true)
                         Text("What's New")
                             .font(Spread.title)
-                            .foregroundStyle(Spread.ink)
+                            .foregroundStyle(LifePalette.ink)
                             .accessibilityAddTraits(.isHeader)
                         Text("A quick look at what has changed in Spread.")
                             .font(.subheadline)
-                            .foregroundStyle(Spread.secondary)
+                            .foregroundStyle(LifePalette.secondary)
                     }
                     .padding(.bottom, Spread.space1)
 
@@ -60,7 +60,7 @@ struct WhatsNewSheet: View {
                 .padding(Spread.space5)
                 .frame(maxWidth: .infinity)
             }
-            .background(Spread.canvas)
+            .background(LifePalette.canvas)
             .scrollIndicators(.hidden)
             .navigationTitle("What's New")
             .navigationBarTitleDisplayMode(.inline)
@@ -86,11 +86,11 @@ struct WhatsNewSheet: View {
                 Spacer(minLength: 8)
                 Text(formattedDate(release.date))
                     .font(.footnote)
-                    .foregroundStyle(Spread.secondary)
+                    .foregroundStyle(LifePalette.secondary)
             }
             Text(release.title)
                 .font(.title3.weight(.semibold))
-                .foregroundStyle(Spread.ink)
+                .foregroundStyle(LifePalette.ink)
                 .accessibilityAddTraits(.isHeader)
             ForEach(Array(release.changes.enumerated()), id: \.offset) { index, change in
                 HStack(alignment: .top, spacing: Spread.space3) {
@@ -102,7 +102,7 @@ struct WhatsNewSheet: View {
                         .accessibilityHidden(true)
                     Text(change)
                         .font(.body)
-                        .foregroundStyle(Spread.ink)
+                        .foregroundStyle(LifePalette.ink)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .accessibilityElement(children: .combine)
@@ -110,9 +110,9 @@ struct WhatsNewSheet: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Spread.elevated, in: RoundedRectangle(cornerRadius: Spread.radiusCard))
+        .background(LifePalette.surface, in: RoundedRectangle(cornerRadius: Spread.radiusCard))
         .overlay(RoundedRectangle(cornerRadius: Spread.radiusCard)
-            .strokeBorder(Spread.line, lineWidth: 1))
+            .strokeBorder(LifePalette.line, lineWidth: 1))
         .accessibilityIdentifier("whats-new-release-" + release.id)
     }
 

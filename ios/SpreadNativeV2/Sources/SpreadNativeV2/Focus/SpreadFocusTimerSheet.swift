@@ -229,7 +229,7 @@ struct SpreadFocusTimerSheet: View {
     }
 
     var body: some View {
-        SpreadSheetStack(canvas: LifePalette.canvas) {
+        SpreadSheetStack {
             Form {
                 if let current, current.phase != .finished {
                     Section("Focus timer") {
@@ -336,8 +336,7 @@ struct SpreadFocusTimerSheet: View {
                     }
                 }
             }
-            .scrollContentBackground(.hidden)
-            .background(LifePalette.canvas)
+            .lifeSheetListSurface()
             .navigationTitle("Focus Timer")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -435,6 +434,7 @@ struct SpreadReminderSettingsSheet: View {
                 Section {
                     Toggle("Daily reminders", isOn: $enabled)
                         .accessibilityIdentifier("daily-reminder-toggle")
+                        .listRowBackground(LifePalette.surface)
                 } footer: {
                     Text("Get two reminders each day: review your plan in the morning, then reflect and prepare for tomorrow in the evening.")
                 }
@@ -442,24 +442,27 @@ struct SpreadReminderSettingsSheet: View {
                     DatePicker("Morning plan", selection: reminderTime($morningHour, $morningMinute),
                                displayedComponents: .hourAndMinute)
                         .accessibilityIdentifier("daily-reminder-time")
+                        .listRowBackground(LifePalette.surface)
                     DatePicker("Evening reflection", selection: reminderTime($eveningHour, $eveningMinute),
                                displayedComponents: .hourAndMinute)
                         .accessibilityIdentifier("evening-reminder-time")
+                        .listRowBackground(LifePalette.surface)
                 } footer: {
                     Text("Times follow your local clock. Task names and plan details stay inside Spread.")
                 }
                 if enabled, let outcome, let detail = outcome.statusText {
                     Section {
-                        Text(detail).foregroundStyle(Spread.secondary)
+                        Text(detail).foregroundStyle(LifePalette.secondary)
                         if outcome == .denied {
                             Button("Open Settings") { openURL(notificationSettingsURL) }
                         } else if outcome == .failed {
                             Button("Retry") { SpreadLocalAlerts.scheduleDailyRituals(prompt: true) }
                         }
                     }
+                    .listRowBackground(LifePalette.surface)
                 }
             }
-            .spreadListSurface()
+            .lifeSheetListSurface()
             .navigationTitle("Daily Reminders")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) {

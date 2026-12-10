@@ -87,10 +87,11 @@ struct LifePlanAheadSheet: View {
                                 }
                                 .accessibilityIdentifier("plan-ahead-back-to-plans")
                             }
+                            .listRowBackground(LifePalette.surface)
                             Section {
                                 Text("Move time to another week. Nothing moves until you preview and confirm.")
                                     .font(.subheadline)
-                                    .foregroundStyle(Spread.secondary)
+                                    .foregroundStyle(LifePalette.secondary)
                                 LifeAreaMenuRow(title: "Life area", selection: $roleId, roles: snapshot.roles)
                                 Picker("Move", selection: $dailyTransfer) {
                                     Text("Weekly hours").tag(false)
@@ -100,7 +101,7 @@ struct LifePlanAheadSheet: View {
                                 if dailyTransfer {
                                     if availableDays.isEmpty {
                                         Text("Plan hours on a day first, or switch to Weekly hours.")
-                                            .font(.callout).foregroundStyle(Spread.secondary)
+                                            .font(.callout).foregroundStyle(LifePalette.secondary)
                                     } else {
                                         Picker("From day", selection: $sourceDay) {
                                             ForEach(availableDays, id: \.self) { iso in
@@ -111,6 +112,7 @@ struct LifePlanAheadSheet: View {
                                     }
                                 }
                             } header: { Text("From this week") }
+                            .listRowBackground(LifePalette.surface)
 
                             Section {
                                 DatePicker("Move to", selection: $destinationDate,
@@ -125,8 +127,9 @@ struct LifePlanAheadSheet: View {
                                     .keyboardType(.decimalPad)
                                     .accessibilityIdentifier("plan-ahead-target-capacity")
                                 Text("Enter the destination week's total hours only if that week has none. A total it already has is never changed here.")
-                                    .font(.caption).foregroundStyle(Spread.secondary)
+                                    .font(.caption).foregroundStyle(LifePalette.secondary)
                             } header: { Text("To a future week") }
+                            .listRowBackground(LifePalette.surface)
 
                             Section {
                                 if let preview {
@@ -150,7 +153,7 @@ struct LifePlanAheadSheet: View {
                                                 .font(.caption)
                                         }
                                         .font(.subheadline)
-                                        .foregroundStyle(Spread.ink)
+                                        .foregroundStyle(LifePalette.ink)
                                     } else {
                                         Label(preview.reason ?? "This transfer is not available.",
                                               systemImage: "exclamationmark.circle")
@@ -159,12 +162,13 @@ struct LifePlanAheadSheet: View {
                                 } else {
                                     Text("Preview the affected hours before moving them.")
                                         .font(.subheadline)
-                                        .foregroundStyle(Spread.secondary)
+                                        .foregroundStyle(LifePalette.secondary)
                                 }
                             } header: { Text("Preview before moving") }
+                            .listRowBackground(LifePalette.surface)
                         }
                     }
-                    .spreadListSurface()
+                    .lifeSheetListSurface()
                     .safeAreaInset(edge: .bottom, spacing: 0) {
                         if planMode == "copy" || planMode == "move" {
                             bottomAction
@@ -222,7 +226,7 @@ struct LifePlanAheadSheet: View {
                                       ? "plan-ahead-copy-confirm" : "plan-ahead-copy-preview")
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
-            .background(Spread.canvas)
+            .background(LifePalette.canvas)
         } else if planMode == "move" {
             Button {
                 Task {
@@ -246,7 +250,7 @@ struct LifePlanAheadSheet: View {
                                       ? "plan-ahead-confirm" : "plan-ahead-preview")
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
-            .background(Spread.canvas)
+            .background(LifePalette.canvas)
         }
     }
 
@@ -304,15 +308,15 @@ struct LifePlanAheadSheet: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(preset.roleName)
-                                    .foregroundStyle(Spread.ink)
+                                    .foregroundStyle(LifePalette.ink)
                                 Text(presetSummary(preset))
                                     .font(.caption)
-                                    .foregroundStyle(Spread.secondary)
+                                    .foregroundStyle(LifePalette.secondary)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                             Spacer()
                             SpreadIcon(name: "lucide-chevron-right", size: 18)
-                                .foregroundStyle(Spread.secondary)
+                                .foregroundStyle(LifePalette.secondary)
                         }
                         .frame(minHeight: 44)
                     }
@@ -324,6 +328,7 @@ struct LifePlanAheadSheet: View {
             } footer: {
                 Text("Based on this week. Open one to preview or change it before you confirm.")
             }
+            .listRowBackground(LifePalette.surface)
         }
     }
 
@@ -345,11 +350,12 @@ struct LifePlanAheadSheet: View {
             .disabled(snapshot.roles.isEmpty)
             .accessibilityIdentifier("plan-ahead-new-schedule")
         }
+        .listRowBackground(LifePalette.surface)
         Section {
             if activeRules.isEmpty {
                 Text("No repeating schedules yet. A schedule sets weekly hours for one Life area.")
                     .font(.subheadline)
-                    .foregroundStyle(Spread.secondary)
+                    .foregroundStyle(LifePalette.secondary)
             } else {
                 ForEach(activeRules) { plan in
                     Button {
@@ -361,15 +367,15 @@ struct LifePlanAheadSheet: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(roleName(plan.roleId))
-                                    .foregroundStyle(Spread.ink)
+                                    .foregroundStyle(LifePalette.ink)
                                 Text(planSummary(plan))
                                     .font(.caption)
-                                    .foregroundStyle(Spread.secondary)
+                                    .foregroundStyle(LifePalette.secondary)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                             Spacer()
                             SpreadIcon(name: "lucide-chevron-right", size: 18)
-                                .foregroundStyle(Spread.secondary)
+                                .foregroundStyle(LifePalette.secondary)
                         }
                         .frame(minHeight: 44)
                     }
@@ -379,6 +385,7 @@ struct LifePlanAheadSheet: View {
         } header: {
             Text("Your plans")
         }
+        .listRowBackground(LifePalette.surface)
         presetsSection
         copyEntrySection
     }
@@ -409,6 +416,7 @@ struct LifePlanAheadSheet: View {
         } footer: {
             Text("Copy your week forward or transfer hours once. Both require a preview.")
         }
+        .listRowBackground(LifePalette.surface)
     }
 
     private var copyFirstWeek: Int { (copyBatch - 1) * 8 + 1 }
@@ -436,10 +444,11 @@ struct LifePlanAheadSheet: View {
             }
             .accessibilityIdentifier("plan-ahead-back-to-plans")
         }
+        .listRowBackground(LifePalette.surface)
         Section {
             Text("Copies the week of \(PlannerDates.label(PlannerDates.date(snapshot.weekKey), pattern: "MMM d")) into the next eight weeks. Nothing changes until you confirm.")
                 .font(.subheadline)
-                .foregroundStyle(Spread.secondary)
+                .foregroundStyle(LifePalette.secondary)
             Stepper(value: copyBatchBinding, in: 1...13) {
                 Text("Weeks \(copyFirstWeek) to \(copyLastWeek) ahead")
                     .font(.headline).monospacedDigit()
@@ -450,17 +459,19 @@ struct LifePlanAheadSheet: View {
         } footer: {
             Text("Each batch covers eight weeks. Copy the next batch later, when you want it.")
         }
+        .listRowBackground(LifePalette.surface)
         Section {
             if let copyPreview {
                 copyPreviewRows(copyPreview)
             } else {
                 Text("Preview the affected weeks before copying.")
                     .font(.subheadline)
-                    .foregroundStyle(Spread.secondary)
+                    .foregroundStyle(LifePalette.secondary)
             }
         } header: {
             Text("Preview before copying")
         }
+        .listRowBackground(LifePalette.surface)
     }
 
     /// The preview, in words: how many weeks fill, what each receives, and each week's status.
@@ -478,7 +489,7 @@ struct LifePlanAheadSheet: View {
                         detail: target.status == "fill" ? "Will be filled" : "Kept, already planned or set")
                 }
             }
-            .foregroundStyle(Spread.ink)
+            .foregroundStyle(LifePalette.ink)
         } else {
             Label(preview.reason ?? "This copy is not available.", systemImage: "exclamationmark.circle")
                 .foregroundStyle(Spread.danger)
@@ -543,12 +554,12 @@ struct PlanAheadDetailRow: View {
                 Text(detail)
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
-                    .foregroundStyle(Spread.secondary)
+                    .foregroundStyle(LifePalette.secondary)
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
                 Text(detail)
-                    .foregroundStyle(Spread.secondary)
+                    .foregroundStyle(LifePalette.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
