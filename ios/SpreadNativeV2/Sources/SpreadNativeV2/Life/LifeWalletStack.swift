@@ -307,6 +307,7 @@ struct LifeTaskRows: View {
     let tasks: [PlannerTask]
     /// Reordering is only available on a specific day's scheduled task list.
     var day: String? = nil
+    var guideTaskID: String? = nil
     let onOpenTask: (String, String) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var targetedTaskId: String?
@@ -342,7 +343,7 @@ struct LifeTaskRows: View {
                         SpreadIcon(name: task.done ? "lucide-circle-check" : "lucide-circle", size: 22)
                             .font(.title3).frame(width: Spread.minimumTarget, height: Spread.minimumTarget)
                     }.buttonStyle(.spreadPress).foregroundStyle(task.done ? LifePalette.accent : LifePalette.secondary)
-                        .disabled(planner.busy || pendingTasks.contains(task.id))
+                        .disabled(guideTaskID != nil || planner.busy || pendingTasks.contains(task.id))
                         .opacity(planner.busy || pendingTasks.contains(task.id) ? Spread.disabledOpacity : 1)
                         .accessibilityValue(pendingTasks.contains(task.id) ? "Saving" : task.done ? "Completed" : "Incomplete")
                         .accessibilityLabel("\(task.done ? "Reopen" : "Complete") \(task.text)")
@@ -364,7 +365,11 @@ struct LifeTaskRows: View {
                             Spacer(minLength: 6)
                             SpreadIcon(name: "lucide-chevron-right", size: 16).font(.caption).foregroundStyle(LifePalette.secondary)
                         }.frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
+                            .contentShape(Rectangle())
                     }.buttonStyle(.spreadPress)
+                        .disabled(guideTaskID != nil && guideTaskID != task.id)
+                        .firstWeekSpotlight(guideTaskID.map { $0 == task.id })
+                        .accessibilityIdentifier(guideTaskID == task.id ? "first-week-open-saved-task" : "life-open-task-" + task.id)
                         .accessibilityActions {
                             if day != nil, let index = tasks.firstIndex(where: { $0.id == task.id }) {
                                 if index > 0 {
@@ -395,7 +400,7 @@ struct LifeTaskRows: View {
                             .frame(width: Spread.minimumTarget, height: Spread.minimumTarget)
                     }
                     .buttonStyle(.spreadPress)
-                    .disabled(planner.busy || pendingTasks.contains(task.id))
+                    .disabled(guideTaskID != nil || planner.busy || pendingTasks.contains(task.id))
                     .opacity(planner.busy || pendingTasks.contains(task.id) ? Spread.disabledOpacity : 1)
                     .accessibilityLabel((task.important == true
                         ? "Remove high priority from " : "Mark high priority: ") + task.text)
@@ -458,7 +463,7 @@ struct LifeQuickAdd: View {
     let roleId: String
     var day: String? = nil
     let onOpenTask: (String, String) -> Void
-    var onCancel: (() -> Void)? = nil
+    var onGuideInstruction: ((String) -> Void)? = nil
     @State private var expanded = false
     @State private var title = ""
     @State private var saving = false
@@ -467,6 +472,7 @@ struct LifeQuickAdd: View {
     private var taskName: String { title.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     private var taskInstruction: String {
+        if !expanded { return "Tap Add a task." }
         if saving { return "Saving your task…" }
         if pendingTaskID != nil { return "Tap Retry saving to keep your task." }
         if taskName.isEmpty { return "Type one thing to do, like “Water the plant.”" }
@@ -474,58 +480,50 @@ struct LifeQuickAdd: View {
     }
 
     var body: some View {
-        if onCancel != nil {
-            ScrollView {
-                controls
-                    .padding(Spread.space4)
-                    .lifeSurface()
-                    .frame(maxWidth: 620).padding(Spread.space4).frame(maxWidth: .infinity)
-            }
-            .scrollDismissesKeyboard(.interactively)
-            .foregroundStyle(LifePalette.ink)
-            .firstWeekInstruction(taskInstruction)
-        } else {
-            controls
+        controls.onChange(of: taskInstruction, initial: true) { _, instruction in
+            onGuideInstruction?(instruction)
         }
     }
 
     private var controls: some View {
         VStack(alignment: .leading, spacing: Spread.space2) {
-            if expanded || onCancel != nil {
+            if expanded {
                 TextField("Task name", text: $title).focused($focused).submitLabel(.done)
                     .frame(minHeight: Spread.minimumTarget).onSubmit { Task { await save() } }
                     .disabled(pendingTaskID != nil)
                     .accessibilityIdentifier("life-add-task-name")
-                    .firstWeekSpotlight(onCancel == nil ? nil : taskName.isEmpty)
+                    .firstWeekSpotlight(onGuideInstruction == nil ? nil : taskName.isEmpty)
                 HStack {
                     Button { Task { await save() } } label: {
                         Text(pendingTaskID == nil ? "Add task" : "Retry saving")
-                            .frame(minHeight: onCancel == nil ? nil : Spread.minimumTarget)
+                            .frame(minHeight: onGuideInstruction == nil ? nil : Spread.minimumTarget)
                             .contentShape(Rectangle())
                     }
                         .disabled(saving || taskName.isEmpty)
                         .opacity(saving || taskName.isEmpty ? Spread.disabledOpacity : 1)
-                        .firstWeekSpotlight(onCancel == nil ? nil : !taskName.isEmpty && !saving)
+                        .firstWeekSpotlight(onGuideInstruction == nil ? nil : !taskName.isEmpty && !saving)
                         .accessibilityIdentifier("life-quick-add-save")
                     Button("Cancel") {
                         withAnimation(reduceMotion ? nil : SpreadTactile.snap) { expanded = false }
                         title = ""
                         pendingTaskID = nil
                         focused = false
-                        onCancel?()
                     }.disabled(saving).opacity(saving ? Spread.disabledOpacity : 1)
                 }.frame(minHeight: Spread.minimumTarget)
-                if onCancel != nil, let error = planner.error ?? planner.saveFailure {
+                if onGuideInstruction != nil, let error = planner.error ?? planner.saveFailure {
                     Text(error).font(.callout).foregroundStyle(Spread.danger)
                 }
             } else {
                 Button {
                     withAnimation(reduceMotion ? nil : SpreadTactile.settle) { expanded = true }
-                    focused = true
+                    focused = onGuideInstruction == nil
                     LifeFeedback.selection()
                 } label: {
-                    Label { Text("Add a task") } icon: { SpreadIcon(name: "icon-add", size: 18) }.frame(maxWidth: .infinity, minHeight: Spread.minimumTarget, alignment: .leading)
+                    Label { Text("Add a task") } icon: { SpreadIcon(name: "icon-add", size: 18) }
+                        .frame(maxWidth: .infinity, minHeight: Spread.minimumTarget, alignment: .leading)
+                        .contentShape(Rectangle())
                 }
+                .firstWeekSpotlight(onGuideInstruction == nil ? nil : true)
             }
         }.font(.body).tint(LifePalette.accent)
             .buttonStyle(.spreadPress)
