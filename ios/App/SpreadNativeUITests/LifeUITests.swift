@@ -143,9 +143,9 @@ final class LifeUITests: XCTestCase {
         waitUntilHittable(taskList)
         if taskList.value as? String == "Open" { taskList.tap() }
         let focus = app.buttons["life-focus-timer"]
-        for _ in 0..<3 where !focus.isHittable { app.swipeUp() }
-        waitUntilHittable(focus)
-        focus.tap()
+        XCTAssertTrue(focus.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.windows.firstMatch.frame.contains(focus.frame))
+        focus.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertTrue(app.buttons["focus-start"].waitForExistence(timeout: 10))
         capture("audit-v2-baseline-focus")
     }
