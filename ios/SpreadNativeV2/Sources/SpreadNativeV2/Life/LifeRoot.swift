@@ -72,17 +72,17 @@ struct LifeRoot: View {
     @State private var firstWeekScope: FirstWeekScope?
     @State private var firstWeekStep: LifeFirstWeekStep?
     private enum CardStage: Equatable {
-        case card, placeDays, tasks, name, saved(String), detail(String)
+        case card, placeDays, tasks, saved(String), detail(String)
 
         var tasksVisible: Bool {
             switch self {
-            case .tasks, .name, .saved, .detail: return true
+            case .tasks, .saved, .detail: return true
             case .card, .placeDays: return false
             }
         }
     }
     @State private var cardStage = CardStage.card
-    @State private var nameInstruction = ""
+    @State private var taskInstruction = "Tap Add a task."
     @State private var firstWeekEditor: LifeFirstWeekStep?
     @State private var firstWeekStartingAreas: Set<String> = []
     @AppStorage(LifeFirstWeekStep.remindersSkippedKey) private var firstWeekRemindersSkipped = false
@@ -539,8 +539,7 @@ struct LifeRoot: View {
         let instruction: String
         switch cardStage {
         case .card: instruction = firstWeekEditor == .days(role.id) ? "Tap Plan days on your card." : "Tap Tasks on your card."
-        case .tasks: instruction = "Tap Add a task."
-        case .name: instruction = nameInstruction
+        case .tasks: instruction = taskInstruction
         case .saved: instruction = "Tap your task to see its details."
         case .detail, .placeDays: instruction = ""
         }
@@ -562,6 +561,9 @@ struct LifeRoot: View {
                 .firstWeekInstruction(instruction, onBack: closeFirstWeekEditor, backDisabled: planner.busy)
                 .onChange(of: cardStage) { _, next in
                     if next.tasksVisible { proxy.scrollTo("guided-task-notebook", anchor: .center) }
+                }
+                .onChange(of: taskInstruction) { _, _ in
+                    if cardStage == .tasks { proxy.scrollTo("guided-task-entry", anchor: .bottom) }
                 }
             }
         }
@@ -589,7 +591,7 @@ struct LifeRoot: View {
             firstWeekEditor = firstWeekStep
         case .area, .days, .task:
             cardStage = .card
-            nameInstruction = "Type one thing to do, like “Water the plant.”"
+            taskInstruction = "Tap Add a task."
             firstWeekEditor = firstWeekStep
         case .complete:
             finishFirstWeek()
@@ -1099,17 +1101,10 @@ struct LifeRoot: View {
                      guideTaskID: savedID, onOpenTask: { _, id in cardStage = .detail(id) })
             .disabled(savedID == nil)
         if cardStage == .tasks {
-            Button { cardStage = .name } label: {
-                Label("Add a task", systemImage: "plus")
-                    .frame(maxWidth: .infinity, minHeight: Spread.minimumTarget, alignment: .leading)
-            }
-            .buttonStyle(.spreadPress)
-            .firstWeekSpotlight(true)
-            .padding(Spread.space3)
-        } else if cardStage == .name {
             LifeQuickAdd(planner: planner, roleId: role.id, onOpenTask: { _, id in cardStage = .saved(id) },
-                         onCancel: { cardStage = .tasks }, inlineInstruction: { nameInstruction = $0 })
-                .padding(Spread.space3)
+                         onGuideInstruction: { taskInstruction = $0 })
+                .padding(.horizontal, Spread.space3).padding(.vertical, 6)
+                .id("guided-task-entry")
         }
     }
 

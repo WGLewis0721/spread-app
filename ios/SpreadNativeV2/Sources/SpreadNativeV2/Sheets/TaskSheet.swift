@@ -116,7 +116,6 @@ struct TaskSheet: View {
                                 .padding(.top, Spread.space2)
                             }
                         }
-                        .allowsHitTesting(guideDone == nil)
                         .disabled(guideDone != nil)
                         .padding(Spread.space5)
                     }
@@ -285,7 +284,7 @@ struct TaskSheet: View {
         return "native.life.taskDraft." + SHA256.hash(data: Data(identity.utf8)).map { String(format: "%02x", $0) }.joined()
     }
     private func cacheDraft() {
-        guard lifeMode, loaded, supported, conflictingDraft == nil, let key = draftKey else { return }
+        guard guideDone == nil, lifeMode, loaded, supported, conflictingDraft == nil, let key = draftKey else { return }
         let draft = PendingDraft(title: title, content: content, baseTitle: baseTitle, baseContent: baseContent)
         if let data = try? JSONEncoder().encode(draft) { UserDefaults.standard.set(data, forKey: key) }
     }
@@ -294,7 +293,7 @@ struct TaskSheet: View {
         baseTitle = task?.text ?? title
         content = value
         loaded = true
-        guard lifeMode, let key = draftKey, let data = UserDefaults.standard.data(forKey: key),
+        guard guideDone == nil, lifeMode, let key = draftKey, let data = UserDefaults.standard.data(forKey: key),
               let draft = try? JSONDecoder().decode(PendingDraft.self, from: data) else { return }
         guard draft.baseContent == value, draft.baseTitle == baseTitle else {
             conflictingDraft = draft
@@ -365,6 +364,7 @@ struct TaskSheet: View {
     /// debouncer, then save the newest dirty revision and title in store order.
     /// Deleting a task must never recreate it from an outgoing sheet.
     private func saveOnDismiss() {
+        guard guideDone == nil else { return }
         cacheDraft()
         guard !finishing, task != nil else { return }
         let preceding = saveTask

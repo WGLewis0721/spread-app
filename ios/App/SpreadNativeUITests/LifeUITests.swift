@@ -805,7 +805,9 @@ final class LifeUITests: XCTestCase {
         revealFirstWeekControl(savedTask)
         savedTask.tap()
         assertGuideInstruction("Here are your task details. Tap Done to finish.")
-        XCTAssertEqual(app.textFields["task-editor"].value as? String, "Make dinner")
+        let taskEditor = app.descendants(matching: .any)["task-editor"].firstMatch
+        XCTAssertTrue(taskEditor.waitForExistence(timeout: 10))
+        XCTAssertEqual(taskEditor.value as? String, "Make dinner")
         capture("audit-first-week-card-task-details")
         app.buttons["task-sheet-done"].tap()
         assertFirstWeekPrompt("Get a reminder to check in")
