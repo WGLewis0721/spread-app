@@ -128,7 +128,7 @@ final class LifeUITests: XCTestCase {
         taskList.tap()
 
         let task = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Share the proposal")).firstMatch
-        waitUntilHittable(task)
+        revealFirstWeekControl(task)
         task.tap()
         let noteEditor = app.descendants(matching: .any).matching(identifier: "content-notes").firstMatch
         XCTAssertTrue(noteEditor.waitForExistence(timeout: 10))
